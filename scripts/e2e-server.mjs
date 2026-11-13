@@ -1,0 +1,15 @@
+import pg from 'pg';
+import { randomUUID } from 'node:crypto';
+import { mkdir,writeFile } from 'node:fs/promises';
+import { spawnSync,spawn } from 'node:child_process';
+const url=process.env.TEST_DATABASE_URL??'postgresql://quiz:quiz_local_only@127.0.0.1:55432/quiz';
+const pool=new pg.Pool({connectionString:url}),schema='test_e2e_'+randomUUID().replaceAll('-','');
+await pool.query(`CREATE SCHEMA "${schema}"`);await pool.end();
+await mkdir('.local',{recursive:true});await writeFile('.local/e2e-database.json',JSON.stringify({schema}));
+const isolated=new URL(url);isolated.searchParams.set('options','-c search_path='+schema);
+const env={...process.env,DATABASE_URL:isolated.toString()};
+const migration=spawnSync(process.execPath,['--import','tsx','apps/server/src/migrate.ts'],{env,stdio:'inherit',windowsHide:true});
+if(migration.status!==0)process.exit(1);
+const server=spawn(process.execPath,['apps/server/dist/index.js'],{env,stdio:'inherit',windowsHide:true});
+server.on('exit',code=>process.exit(code??1));
+for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>server.kill(signal));

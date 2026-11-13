@@ -1,0 +1,48 @@
+import React,{useState,useEffect} from 'react';
+import { api } from './api';
+import { GoogleImport } from './google-import';
+import { StudentInvite } from './entry';
+import type { Actions } from './main';
+export function Preparation({who,state,busy,run,refresh,googleReturn,openGroups}:Actions&{openGroups:()=>void;who:any;state:any;refresh:()=>Promise<void>;googleReturn:string|null}){
+ const [doc,setDoc]=useState<any>(null),[questions,setQuestions]=useState<any[]>([]),[codes,setCodes]=useState<{name:string;code:string;teamId?:string;collapsed?:boolean}[]>([]);
+ const base='/sessions/'+who.session_id;
+ const [xlsx,setXlsx]=useState<File|null>(null),[tabs,setTabs]=useState<string[]>([]),[ranges,setRanges]=useState<Record<string,string>>({}),[included,setIncluded]=useState<string[]>([]);
+ async function upload(file:File){
+  const data=new FormData();data.set('file',file);
+  if(file.name.toLowerCase().endsWith('.xlsx')){
+   const result=await api(base+'/imports/worksheets',data);setXlsx(file);setTabs(result.sheets);setIncluded(result.sheets);setRanges({});return;
+  }
+  setXlsx(null);await api(base+'/imports',data);await reload();await refresh();
+ }
+ async function importSelected(){
+  if(!xlsx)return;
+  const data=new FormData();data.set('file',xlsx);data.set('sheets',JSON.stringify(included));data.set('ranges',JSON.stringify(Object.fromEntries(Object.entries(ranges).filter(([sheet,r])=>included.includes(sheet)&&r))));
+  await api(base+'/imports',data);setXlsx(null);await reload();await refresh();
+ }
+ async function reload(){const data=await api(base+'/imports');setDoc(data.documents[0]??null);setQuestions(data.questions.map((q:any)=>({...q,groupKey:String(q.group_ordinal),primary:state.keys?.find((k:any)=>k.question_id===q.id)?.primary_answer??'',accepted:state.keys?.find((k:any)=>k.question_id===q.id)?.accepted.join('\n')??'',caseSensitive:state.keys?.find((k:any)=>k.question_id===q.id)?.case_sensitive??false})));}
+ useEffect(()=>{void run(reload);},[]);
+ function update(index:number,patch:any){setQuestions(q=>q.map((value,i)=>i===index?{...value,...patch}:value));setDoc((d:any)=>({...d,confirmed:false}));}
+ return <><section className="grid two"><div className="card"><h3>1 · 匯入學習單</h3><p>TXT、Markdown 或 XLSX，最多 10 MiB、200 個填空。</p><label>選擇學習單<input type="file" accept=".txt,.md,.xlsx" disabled={busy} onChange={e=>{const file=e.target.files?.[0];if(file)void run(()=>upload(file));}}/></label>
+ {xlsx&&<fieldset><legend>選擇工作表與範圍</legend>{tabs.map(name=><div key={name}><label className="check"><input type="checkbox" checked={included.includes(name)} onChange={e=>setIncluded(e.target.checked?[...included,name]:included.filter(n=>n!==name))}/>{name}</label><label>{name} 的範圍（留空使用整張）<input value={ranges[name]??''} placeholder="A1:H20" onChange={e=>setRanges({...ranges,[name]:e.target.value.toUpperCase()})}/></label></div>)}<button disabled={busy||!included.length} onClick={()=>void run(importSelected)}>匯入選定工作表</button></fieldset>}
+ <GoogleImport busy={busy} run={run} googleReturn={googleReturn} onImported={async()=>{await reload();await refresh();}}/>
+ </div><div className="card"><h3>2 · 建立組別</h3><button className="secondary" onClick={openGroups}>開啟分組管理</button><form onSubmit={e=>{e.preventDefault();const form=e.currentTarget,name=String(new FormData(form).get('name'));void run(async()=>{const value=await api(base+'/teams',{name});setCodes(c=>[...c,{name,code:value.code,teamId:value.teamId}]);form.reset();await refresh();});}}><label>組別名稱<input name="name" required maxLength={80}/></label><button disabled={busy}>新增組別</button></form>{!state.teams.length&&<p>尚未建立組別</p>}
+ {state.teams.filter((team:any)=>!codes.some(c=>c.teamId===team.id)).map((team:any)=><div key={team.id}>{team.name} <button className="secondary" disabled={busy} onClick={()=>void run(async()=>{
+  const {code}=await api(base+'/teams/'+team.id+'/code',{reuse:true});setCodes(c=>[...c,{name:team.name,teamId:team.id,code}]);
+ })}>顯示組別加入碼</button></div>)}<button className="secondary" disabled={busy} onClick={()=>void run(async()=>{const value=await api(base+'/projector',{});setCodes(c=>[...c,{name:'投影',code:value.code}]);})}>產生投影加入碼</button>
+ {codes.filter(c=>!c.teamId||state.teams.some((t:any)=>t.id===c.teamId)).map(c=><div className="notice" key={c.code}>
+  <strong>{c.name} 加入碼</strong>
+  <button type="button" className="secondary" aria-expanded={!c.collapsed} onClick={()=>{
+   setCodes(current=>current.map(item=>item.code===c.code?{...item,collapsed:!item.collapsed}:item));
+  }}>{c.collapsed?'顯示加入碼':'收起加入碼'}</button>
+  {!c.collapsed&&<><code>{c.code}</code>{c.teamId&&<StudentInvite code={c.code}/>}
+   <button className="secondary" disabled={busy} onClick={()=>void run(async()=>{await api(base+'/codes/revoke',{code:c.code});setCodes(v=>v.filter(x=>x.code!==c.code));})}>撤銷此加入碼</button>
+  </>}
+ </div>)}</div></section>
+ {doc&&<section className="card"><h3>3 · 確認題組與答案位置</h3><p>{doc.name} · {questions.length} 小題 · {doc.confirmed?'已確認':'尚未確認'}</p><p>同題組填相同數字，必須連續。公式位置不可回填；沒有標準答案的格子由老師核對。</p>{questions.map((q,index)=><div className="question-edit" key={q.id}>
+ <label htmlFor={"question-text-"+q.id}>小題 {q.label} 的題目</label>
+ <textarea id={"question-text-"+q.id} className="prompt-editor" maxLength={5000} rows={2} value={q.prompt} placeholder="輸入這一小題的題目文字" onChange={e=>update(index,{prompt:e.target.value})}/>
+ <div className="grid three"><label>題組<input value={q.groupKey} onChange={e=>update(index,{groupKey:e.target.value})}/></label><label>小題標號<input value={q.label} onChange={e=>update(index,{label:e.target.value})}/></label><label>主要標準答案（可留空）<input value={q.primary??''} onChange={e=>update(index,{primary:e.target.value})}/></label></div><details><summary>回填位置與可接受寫法</summary><LocatorEditor locator={q.locator} update={locator=>update(index,{locator})}/><label>其他可接受寫法（每行一個）<textarea value={q.accepted??''} onChange={e=>update(index,{accepted:e.target.value})}/></label><label className="check"><input type="checkbox" checked={q.caseSensitive??false} onChange={e=>update(index,{caseSensitive:e.target.checked})}/>區分英文大小寫</label><button className="secondary" onClick={()=>{setQuestions(v=>v.filter((_,i)=>i!==index));setDoc({...doc,confirmed:false});}}>移除此填空</button></details></div>)}
+ <button className="secondary" onClick={()=>{setQuestions(v=>[...v,{id:crypto.randomUUID(),groupKey:String(v.length+1),label:String(v.length+1),prompt:'',primary:'',accepted:'',locator:['txt','md'].includes(doc.format)?{kind:'text',start:0,end:1}:{kind:'cell',sheet:doc.source.sheets?.[0]??doc.source.selections?.[0]?.title??'',address:'A1'}}]);setDoc({...doc,confirmed:false});}}>手動新增填空</button>
+ <form onSubmit={e=>{e.preventDefault();const cooldownSeconds=Number(new FormData(e.currentTarget).get('cooldown'));void run(async()=>{await api(base+'/mapping',{documentId:doc.id,questions},'PUT');await api(base+'/answer-keys',{keys:questions.map(q=>({questionId:q.id,primaryAnswer:q.primary?.trim()||null,accepted:(q.accepted??'').split('\n').map((s:string)=>s.trim()).filter(Boolean),caseSensitive:q.caseSensitive??false})),cooldownSeconds},'PUT');await api(base+'/confirm',{documentId:doc.id});setDoc({...doc,confirmed:true});await refresh();});}}><label>得標組下一題冷卻秒數<input name="cooldown" type="number" min={5} max={10} defaultValue={state.cooldownSeconds}/></label><button disabled={busy||!questions.length}>儲存設定並確認預覽</button></form><button disabled={busy||!doc.confirmed} onClick={()=>void run(async()=>{await api(base+'/activate',{});await refresh();})}>啟用活動，進入控制台</button></section>}</>;
+}
+function LocatorEditor({locator,update}:{locator:any;update:(v:any)=>void}){return <div className="grid two">{locator.kind==='cell'&&<><label>工作表<input value={locator.sheet} onChange={e=>update({...locator,sheet:e.target.value})}/></label><label>儲存格（合併區左上角）<input value={locator.address} onChange={e=>update({...locator,address:e.target.value.toUpperCase()})}/></label><label className="check"><input type="checkbox" checked={locator.start!==undefined} onChange={e=>update(e.target.checked?{...locator,start:0,end:1}:{kind:'cell',sheet:locator.sheet,address:locator.address})}/>只替換格內一段文字</label></>}{(locator.kind==='text'||locator.start!==undefined)&&<><label>起始位置（從 0 起算）<input type="number" min={0} value={locator.start} onChange={e=>update({...locator,start:Number(e.target.value)})}/></label><label>結束位置（不含）<input type="number" min={1} value={locator.end} onChange={e=>update({...locator,end:Number(e.target.value)})}/></label></>}</div>;}

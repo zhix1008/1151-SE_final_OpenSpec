@@ -1,7 +1,7 @@
 import React,{useState,useEffect,useRef} from 'react';
 import { createRoot } from 'react-dom/client';
 import { io } from 'socket.io-client';
-import { api,acceptSnapshot,pageRole } from './api';
+import { api,acceptSnapshot,pageRole,studentTab } from './api';
 import { RoleChooser,TeacherPassword,TeacherLobby,JoinRoom } from './entry';
 import { TeacherAccounts,type TeacherAccount } from './teacher-accounts';
 import { GroupManagement } from './group-management';
@@ -70,7 +70,7 @@ function App(){
   }finally{setCheckingIdentity(false);}
  }
  useEffect(()=>{void api('/health').then(()=>setHealth('服務已連線')).catch(()=>setHealth('服務尚未就緒'));void login(true);},[]);
- useEffect(()=>{if(!who)return;const socket=io({transports:['websocket'],auth:{view:who.role}});socket.on('connect',()=>{void refresh().then(()=>setOnline(true)).catch(e=>setError(e.message));});socket.on('disconnect',reason=>{setOnline(false);if(reason==='io server disconnect')void login();});socket.on('connect_error',e=>{setOnline(false);if(e.message==='UNAUTHORIZED')void login();});socket.on('state.changed',(e:{viewVersion:number})=>{if(e.viewVersion>(latest.current?.viewVersion??-1))void refresh().catch(e=>setError(e.message));});return()=>{socket.disconnect();};},[who?.id,who?.team_id]);
+ useEffect(()=>{if(!who)return;const socket=io({transports:['websocket'],auth:{view:who.role,...(who.role==='student'?{studentTab:studentTab()}:{})}});socket.on('connect',()=>{void refresh().then(()=>setOnline(true)).catch(e=>setError(e.message));});socket.on('disconnect',reason=>{setOnline(false);if(reason==='io server disconnect')void login();});socket.on('connect_error',e=>{setOnline(false);if(e.message==='UNAUTHORIZED')void login();});socket.on('state.changed',(e:{viewVersion:number})=>{if(e.viewVersion>(latest.current?.viewVersion??-1))void refresh().catch(e=>setError(e.message));});return()=>{socket.disconnect();};},[who?.id,who?.team_id]);
  function showError(e:Error&{code?:string}){
   if(role==='teacher'&&e.code==='TEACHER_LOGIN_REQUIRED'){
    setAccount(null);setWho(null);setState(null);latest.current=null;navigate('rooms',true);

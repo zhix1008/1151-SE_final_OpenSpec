@@ -1,4 +1,5 @@
 import request from 'supertest';
+import { randomUUID } from 'node:crypto';
 import { createTeacherSession, loginTeacher } from '../helpers/teacher.js';
 import { beforeEach, afterEach, it, expect } from 'vitest';
 import { createServer } from 'node:http';
@@ -102,6 +103,28 @@ it('同一瀏覽器保留主持與學生身分，學生入口只接受組碼',as
  expect((await t.a.get('/api/sessions/'+t.sessionId+'/members')).status).toBe(200);
  const other=await team(t,'B');await db.pool.query("UPDATE sessions SET status='ACTIVE' WHERE id=$1",[t.sessionId]);
  expect((await join(other.code)).body.code).toBe('TEAM_LOCKED');
+});
+it('學生分頁憑證獨立，不因共享 Cookie、撤銷或錯誤分頁而切換身分',async()=>{
+ const t=await teacher(),a=await team(t,'A'),b=await team(t,'B');
+ const tabA=randomUUID(),tabB=randomUUID();
+ const join=(tab:string,code:string)=>t.a.post('/api/join').set('Origin',origin).set('X-Quiz-View','student').set('X-Quiz-Student-Tab',tab).send({code,name:tab});
+ const me=(tab:string)=>t.a.get('/api/me').set('X-Quiz-View','student').set('X-Quiz-Student-Tab',tab);
+ const joinedA=await join(tabA,a.code).expect(200);
+ expect(joinedA.headers['set-cookie'].join(';')).toContain('HttpOnly');
+ await db.pool.query("UPDATE sessions SET status='ACTIVE' WHERE id=$1",[t.sessionId]);
+ const joinedB=await join(tabB,b.code).expect(200);
+ expect((await me(tabA)).body.team_id).toBe(a.teamId);
+ expect((await me(tabB)).body.team_id).toBe(b.teamId);
+ expect((await t.a.get('/api/me')).body.role).toBe('teacher');
+ expect((await join(tabA,b.code)).body.code).toBe('TEAM_LOCKED');
+ const attempt=(csrf:string)=>t.a.post('/api/sessions/'+t.sessionId+'/teams').set('Origin',origin).set('X-Quiz-View','student').set('X-Quiz-Student-Tab',tabA).set('X-CSRF-Token',csrf).send({name:'unauthorized'});
+ expect((await attempt(joinedB.body.csrf)).body.code).toBe('CSRF_REJECTED');
+ expect((await attempt(joinedA.body.csrf)).body.code).toBe('FORBIDDEN');
+ await me(randomUUID()).expect(401);await me('invalid').expect(400);
+ const who=(await me(tabA)).body;
+ await db.pool.query('UPDATE credentials SET revoked_at=now() WHERE id=$1',[who.id]);
+ await me(tabA).expect(401);
+ expect((await me(tabB)).body.team_id).toBe(b.teamId);
 });
 it('錯誤碼、到期碼及已撤銷加入碼均不可加入',async()=>{
  const t=await teacher(),g=await team(t);

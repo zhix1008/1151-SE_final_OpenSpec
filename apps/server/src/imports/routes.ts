@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { teacher } from '../auth.js';
 import { ensure } from '../errors.js';
 import { parseDocument,limits,openWorkbook } from './parse.js';
+import { uploadFilename } from './filename.js';
 const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:limits.fileBytes,files:1,fields:5}});
 export function importRouter(pool:pg.Pool){
  const router=Router();
@@ -20,15 +21,16 @@ export function importRouter(pool:pg.Pool){
   ensure(req.file,'INVALID_FILE','請選擇學習單',400);
   const selected=req.body.sheets ? z.array(z.string()).parse(JSON.parse(req.body.sheets)) : undefined;
   const ranges=req.body.ranges?z.record(z.string(),z.string()).parse(JSON.parse(req.body.ranges)):{};
-  const parsed=await parseDocument(req.file.originalname,req.file.buffer,selected,ranges);
-  const result=await storeDocument(pool,sessionId,req.file.originalname,parsed.format,req.file.buffer,{sheets:selected??parsed.sheets,ranges},parsed);
+  const name=uploadFilename(req.file.originalname);
+  const parsed=await parseDocument(name,req.file.buffer,selected,ranges);
+  const result=await storeDocument(pool,sessionId,name,parsed.format,req.file.buffer,{sheets:selected??parsed.sheets,ranges},parsed);
   res.status(201).json(result);
  });
  router.get('/sessions/:sessionId/imports',async(req,res)=>{
   const sessionId=z.uuid().parse(req.params.sessionId);teacher(res,sessionId);
   const docs=await pool.query('SELECT id,name,format,source,sha256,confirmed,created_at FROM documents WHERE session_id=$1 ORDER BY created_at DESC',[sessionId]);
-  const questions=await pool.query('SELECT q.*,g.ordinal AS group_ordinal FROM questions q JOIN question_groups g ON g.id=q.group_id WHERE q.session_id=$1 ORDER BY g.ordinal,q.ordinal',[sessionId]);
-  res.json({documents:docs.rows,questions:questions.rows});
+  const questions=await pool.query('SELECT q.*,g.ordinal AS group_ordinal,k.primary_answer,k.accepted,k.case_sensitive FROM questions q JOIN question_groups g ON g.id=q.group_id LEFT JOIN answer_keys k ON k.question_id=q.id WHERE q.session_id=$1 ORDER BY g.ordinal,q.ordinal',[sessionId]);
+  res.json({documents:docs.rows.map(doc=>({...doc,name:doc.format==='google'?doc.name:uploadFilename(doc.name)})),questions:questions.rows});
  });
  return router;
 }

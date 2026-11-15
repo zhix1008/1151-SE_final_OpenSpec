@@ -4,7 +4,7 @@ import { fromMarkdown } from 'mdast-util-from-markdown';
 import yauzl from 'yauzl';
 import { ensure, HttpError } from '../errors.js';
 import { textPrompt } from './text-prompt.js';
-export type Locator = { kind:'text'; start:number; end:number } | {kind:'cell';sheet:string;address:string;start?:number;end?:number};
+export type Locator = { kind:'text'; start:number; end:number } | {kind:'cell';sheet:string;address:string;start?:number;end?:number;promptAddress?:string};
 export interface ParsedQuestion { id:string;label:string;prompt:string;locator:Locator;groupKey:string; }
 export interface ParsedDocument { format:'txt'|'md'|'xlsx'|'google'; questions:ParsedQuestion[]; sheets:string[]; warnings:string[]; }
 export const limits={fileBytes:10*1024*1024,expandedBytes:50*1024*1024,questions:200,cells:100000};

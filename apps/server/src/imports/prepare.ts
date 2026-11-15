@@ -6,10 +6,22 @@ import { z } from 'zod';
 import { teacher,transaction } from '../auth.js';
 import { ensure } from '../errors.js';
 import { bounds,limits,type Locator } from './parse.js';
+import { xlsxPromptTargets,googlePromptTargets } from './prompt-targets.js';
 
 const interval={start:z.number().int().nonnegative(),end:z.number().int().positive()};
-const locator=z.union([z.object({kind:z.literal('text'),...interval}),z.object({kind:z.literal('cell'),sheet:z.string().min(1),address:z.string().regex(/^[A-Z]{1,3}[1-9]\d*$/),start:interval.start.optional(),end:interval.end.optional()})]);
+const locator=z.union([z.object({kind:z.literal('text'),...interval}),z.object({kind:z.literal('cell'),sheet:z.string().min(1),address:z.string().regex(/^[A-Z]{1,3}[1-9]\d*$/),start:interval.start.optional(),end:interval.end.optional(),promptAddress:z.string().regex(/^[A-Z]{1,3}[1-9]\d*$/).optional()})]);
 const question=z.object({id:z.uuid(),label:z.string().trim().min(1).max(40),prompt:z.string().max(5000).default(''),locator,groupKey:z.string().min(1).max(100)});
+const answerKey=z.object({questionId:z.uuid(),primaryAnswer:z.string().trim().min(1).max(2000).nullable(),accepted:z.array(z.string().trim().min(1).max(2000)).max(30).default([]),caseSensitive:z.boolean().default(false)});
+async function saveKeys(c:pg.PoolClient,sessionId:string,keys:z.infer<typeof answerKey>[],cooldownSeconds:number){
+ ensure(new Set(keys.map(k=>k.questionId)).size===keys.length,'INVALID_KEYS','答案設定重複',400);
+ for(const k of keys){
+  ensure((await c.query('SELECT 1 FROM questions WHERE id=$1 AND session_id=$2',[k.questionId,sessionId])).rowCount,'INVALID_KEYS','題目不屬於本活動',400);
+  ensure(k.primaryAnswer!==null||k.accepted.length===0,'INVALID_KEYS','可接受寫法須搭配主要答案',400);
+  await c.query('DELETE FROM answer_keys WHERE question_id=$1',[k.questionId]);
+  if(k.primaryAnswer!==null)await c.query('INSERT INTO answer_keys VALUES($1,$2,$3,$4)',[k.questionId,k.primaryAnswer,JSON.stringify(k.accepted),k.caseSensitive]);
+ }
+ await c.query('UPDATE sessions SET cooldown_seconds=$2,version=version+1 WHERE id=$1',[sessionId,cooldownSeconds]);
+}
 async function prepared(c:pg.PoolClient,sessionId:string){
  const row=(await c.query('SELECT * FROM sessions WHERE id=$1 FOR UPDATE',[sessionId])).rows[0];
  ensure(row?.status==='PREPARED','SESSION_FROZEN','活動開始後設定已凍結');return row;
@@ -18,7 +30,7 @@ async function activeDocument(c:pg.PoolClient,sessionId:string,documentId:string
  const doc=(await c.query('SELECT * FROM documents WHERE session_id=$1 ORDER BY created_at DESC,id DESC LIMIT 1',[sessionId])).rows[0];
  ensure(doc&&doc.id===documentId,'DOCUMENT_CONFLICT','請使用最新匯入版本');return doc;
 }
-export async function validateMapping(doc:any,questions:{id:string;locator:Locator;groupKey:string}[]){
+export async function validateMapping(doc:any,questions:{id:string;locator:Locator;groupKey:string;prompt?:string}[]){
  ensure(questions.length>0&&questions.length<=limits.questions,'INVALID_MAPPING','請設定 1～200 個小題',400);
  ensure(new Set(questions.map(q=>q.id)).size===questions.length,'INVALID_MAPPING','小題識別碼重複',400);
  const workbook=new ExcelJS.Workbook();if(doc.format==='xlsx')await workbook.xlsx.load(doc.original);
@@ -67,14 +79,17 @@ export async function validateMapping(doc:any,questions:{id:string;locator:Locat
   const difference=position.map((n,i)=>n-(previousPosition[i]??-1)).find(n=>n!==0)??0;
   ensure(difference>=0,'INVALID_GROUP','小題須保持原稿順序',400);previousPosition=position;
  }
+ if(doc.format==='xlsx')xlsxPromptTargets(workbook,questions,doc.source);
+ if(doc.format==='google')googlePromptTargets(google,questions,doc.source);
 }
 export function preparationRouter(pool:pg.Pool){
  const router=Router();
  router.put('/sessions/:sessionId/mapping',async(req,res)=>{
   const sessionId=z.uuid().parse(req.params.sessionId);teacher(res,sessionId);
-  const body=z.object({documentId:z.uuid(),questions:z.array(question).min(1).max(200)}).parse(req.body);
+  const body=z.object({documentId:z.uuid(),questions:z.array(question).max(200),keys:z.array(answerKey).max(200).optional(),cooldownSeconds:z.number().int().min(5).max(10).optional(),confirm:z.boolean().default(false)}).parse(req.body);
   await transaction(pool,async c=>{
-   await prepared(c,sessionId);const doc=await activeDocument(c,sessionId,body.documentId);await validateMapping(doc,body.questions);
+   const session=await prepared(c,sessionId);const doc=await activeDocument(c,sessionId,body.documentId);
+   if(body.questions.length||body.confirm)await validateMapping(doc,body.questions);
    const keys=(await c.query('SELECT k.* FROM answer_keys k JOIN questions q ON q.id=k.question_id WHERE q.session_id=$1',[sessionId])).rows;
    await c.query('DELETE FROM answer_keys WHERE question_id IN (SELECT id FROM questions WHERE session_id=$1)',[sessionId]);
    await c.query('DELETE FROM questions WHERE session_id=$1',[sessionId]);await c.query('DELETE FROM question_groups WHERE session_id=$1',[sessionId]);
@@ -85,32 +100,25 @@ export function preparationRouter(pool:pg.Pool){
     await c.query('INSERT INTO questions VALUES($1,$2,$3,$4,$5,$6,$7)',[q.id,sessionId,group,ordinal,q.label,q.prompt,q.locator]);
     const k=keys.find(k=>k.question_id===q.id);if(k)await c.query('INSERT INTO answer_keys VALUES($1,$2,$3,$4)',[q.id,k.primary_answer,JSON.stringify(k.accepted),k.case_sensitive]);
    }
-   await c.query('UPDATE documents SET confirmed=false WHERE id=$1',[doc.id]);await c.query('UPDATE sessions SET version=version+1 WHERE id=$1',[sessionId]);
-  });res.json({saved:true,confirmed:false});
+   if(body.keys)await saveKeys(c,sessionId,body.keys,body.cooldownSeconds??session.cooldown_seconds);
+   await c.query('UPDATE documents SET confirmed=$2 WHERE id=$1',[doc.id,body.confirm]);await c.query('UPDATE sessions SET version=version+1 WHERE id=$1',[sessionId]);
+  });res.json({saved:true,confirmed:body.confirm});
  });
  router.post('/sessions/:sessionId/confirm',async(req,res)=>{
   const sessionId=z.uuid().parse(req.params.sessionId);teacher(res,sessionId);
   const {documentId}=z.object({documentId:z.uuid()}).parse(req.body);
   await transaction(pool,async c=>{
    await prepared(c,sessionId);const doc=await activeDocument(c,sessionId,documentId);
-   const questions=(await c.query('SELECT q.id,q.locator,q.group_id AS "groupKey" FROM questions q JOIN question_groups g ON q.group_id=g.id WHERE q.session_id=$1 ORDER BY g.ordinal,q.ordinal',[sessionId])).rows;
+   const questions=(await c.query('SELECT q.id,q.prompt,q.locator,q.group_id AS "groupKey" FROM questions q JOIN question_groups g ON q.group_id=g.id WHERE q.session_id=$1 ORDER BY g.ordinal,q.ordinal',[sessionId])).rows;
    await validateMapping(doc,questions);await c.query('UPDATE documents SET confirmed=true WHERE id=$1',[documentId]);
   });res.json({confirmed:true});
  });
  router.put('/sessions/:sessionId/answer-keys',async(req,res)=>{
   const sessionId=z.uuid().parse(req.params.sessionId);teacher(res,sessionId);
-  const key=z.object({questionId:z.uuid(),primaryAnswer:z.string().trim().min(1).max(2000).nullable(),accepted:z.array(z.string().trim().min(1).max(2000)).max(30).default([]),caseSensitive:z.boolean().default(false)});
-  const {keys,cooldownSeconds}=z.object({keys:z.array(key).max(200),cooldownSeconds:z.number().int().min(5).max(10).default(5)}).parse(req.body);
-  ensure(new Set(keys.map(k=>k.questionId)).size===keys.length,'INVALID_KEYS','答案設定重複',400);
+  const {keys,cooldownSeconds}=z.object({keys:z.array(answerKey).max(200),cooldownSeconds:z.number().int().min(5).max(10).default(5)}).parse(req.body);
   await transaction(pool,async c=>{
    await prepared(c,sessionId);
-   for(const k of keys){
-    ensure((await c.query('SELECT 1 FROM questions WHERE id=$1 AND session_id=$2',[k.questionId,sessionId])).rowCount,'INVALID_KEYS','題目不屬於本活動',400);
-    ensure(k.primaryAnswer!==null||k.accepted.length===0,'INVALID_KEYS','可接受寫法須搭配主要答案',400);
-    await c.query('DELETE FROM answer_keys WHERE question_id=$1',[k.questionId]);
-    if(k.primaryAnswer!==null)await c.query('INSERT INTO answer_keys VALUES($1,$2,$3,$4)',[k.questionId,k.primaryAnswer,JSON.stringify(k.accepted),k.caseSensitive]);
-   }
-   await c.query('UPDATE sessions SET cooldown_seconds=$2,version=version+1 WHERE id=$1',[sessionId,cooldownSeconds]);
+   await saveKeys(c,sessionId,keys,cooldownSeconds);
   });res.json({saved:true});
  });
  router.post('/sessions/:sessionId/activate',async(req,res)=>{

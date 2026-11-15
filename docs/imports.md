@@ -8,6 +8,12 @@
 4. PUT `/api/sessions/:sessionId/answer-keys`：`{keys:[{questionId,primaryAnswer,accepted,caseSensitive}],cooldownSeconds:5}`。主要答案與可接受寫法會 trim；主要答案為 null 且 accepted 為空表示老師核對。預設忽略英文大小寫，冷卻可設 5～10 秒。未列出的題目保留原設定。
 5. POST `/api/sessions/:sessionId/confirm` 傳 `{documentId}`，確認最新原稿及映射；POST `/api/sessions/:sessionId/activate` 啟用。未確認或沒有小題不能啟用，啟用後不能改題組、答案或重新匯入。準備期間重新匯入保留舊快照，重建題目並取消確認。
 
+準備畫面的「手動新增填空」會展開回填位置，請填入工作表與儲存格，或文字的起始／結束位置；不再預設覆寫 A1 或第一個字。「移除此填空」直接顯示在各小題上方。「儲存設定」保留未確認的設定，允許刪除至零題；「儲存設定並確認預覽」至少需要一題且所有位置有效。畫面會依原稿位置排列小題，題組仍須連續。儲存成功或失敗會在按鈕旁顯示訊息。
+
+表格 locator 可另含 `promptAddress`（例如 `C5`），指定同工作表的題目回填位置。未指定時以「題目／作答」表頭推定。準備與確認會一併驗證題目位置，拒絕與答案重疊、公式、合併區非左上角及越界位置；共用同一題目位置的小題須有相同題文。
+
+畫面以單次 PUT `/mapping` 傳入 `questions`、`keys`、`cooldownSeconds`、`confirm`，在同一資料庫交易儲存題目、答案與確認狀態；任一驗證失敗全部回退。未傳 `confirm` 預設為 false。GET `/imports` 的各題同時包含 `primary_answer`、`accepted` 與 `case_sensitive`，重新載入使用這次查詢的答案設定。檔案上傳會修正 multipart 的 UTF-8／Latin-1 檔名誤解碼；既有誤編碼的本機文件名稱也會在讀取時還原顯示。
+
 文字與表格定位測試見 tests/unit/import.test.ts；準備流程與手動定位見 tests/integration/prepare.test.ts。題組樣本的預期大小是 2／2／1／1，單題樣本為六回合。
 
 ## Google 授權及匯入

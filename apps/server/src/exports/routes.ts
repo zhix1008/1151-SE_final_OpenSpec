@@ -18,7 +18,7 @@ export function exportRouter(pool:pg.Pool){
    const old=(await c.query('SELECT * FROM export_jobs WHERE session_id=$1 AND request_id=$2',[sessionId,requestId])).rows[0];
    if(old){ensure(old.payload_hash===payload,'REQUEST_CONFLICT','此匯出識別碼已用於其他內容');return {id:old.id};}
    const session=(await c.query('SELECT * FROM sessions WHERE id=$1',[sessionId])).rows[0];
-   const finals=(await c.query('SELECT f.*,q.locator,g.label,s.team_id FROM final_answers f JOIN questions q ON q.id=f.question_id JOIN question_groups g ON g.id=f.group_id JOIN round_results rr ON rr.round_id=f.round_id LEFT JOIN submissions s ON s.id=rr.winner_submission_id WHERE f.session_id=$1 ORDER BY g.ordinal,q.ordinal',[sessionId])).rows;
+   const finals=(await c.query('SELECT f.*,q.prompt,q.locator,g.label,s.team_id FROM final_answers f JOIN questions q ON q.id=f.question_id JOIN question_groups g ON g.id=f.group_id JOIN round_results rr ON rr.round_id=f.round_id LEFT JOIN submissions s ON s.id=rr.winner_submission_id WHERE f.session_id=$1 ORDER BY g.ordinal,q.ordinal',[sessionId])).rows;
    const partial=session.status!=='COMPLETED';let output:Buffer,extension='csv',contentType='text/csv; charset=utf-8';
    if(format==='notes'){
     const doc=(await c.query('SELECT d.* FROM documents d JOIN question_groups g ON g.document_id=d.id WHERE d.session_id=$1 LIMIT 1',[sessionId])).rows[0];

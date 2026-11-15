@@ -1,6 +1,24 @@
 import { it,expect } from 'vitest';
 import ExcelJS from 'exceljs';
 import { csv,renderNotes,type FinalValue } from '../../apps/server/src/exports/render.js';
+it('XLSX 將修改題目及手動新增題目寫入題目欄，答案維持作答欄',async()=>{
+ const w=new ExcelJS.Workbook(),s=w.addWorksheet('學習單');
+ s.getCell('B4').value='題號';s.mergeCells('C4:F4');s.getCell('C4').value='題目';s.mergeCells('G4:H4');s.getCell('G4').value='作答';
+ s.mergeCells('C5:F5');s.getCell('C5').value='原題目';s.getCell('G5').value='（1）';
+ s.getCell('C9').value='未定案題目';s.getCell('H9').value='___';s.getCell('A1').value={formula:'1+1',result:2};
+ const original=Buffer.from(await w.xlsx.writeBuffer());
+ const values:FinalValue[]=[
+  {question_id:'1',prompt:'更新後題目\n第二行',answer:'學生答案',source:'student',locator:{kind:'cell',sheet:'學習單',address:'H5'}},
+  {question_id:'2',prompt:'=手動新增的題目',answer:'老師補答',source:'teacher_no_winner',locator:{kind:'cell',sheet:'學習單',address:'H7',promptAddress:'C7'}}
+ ];
+ const output=await renderNotes({format:'xlsx',original},values,true),read=new ExcelJS.Workbook();await read.xlsx.load(output.output as any);
+ const sheet=read.getWorksheet('學習單')!;
+ expect(sheet.getCell('C5').value).toBe('更新後題目\n第二行');expect(sheet.getCell('F5').master.address).toBe('C5');
+ expect(sheet.getCell('C7').value).toBe('=手動新增的題目');expect(sheet.getCell('C7').type).toBe(ExcelJS.ValueType.String);
+ expect(sheet.getCell('H5').value).toBe('學生答案');expect(sheet.getCell('H7').value).toBe('老師補答');expect(sheet.getCell('H7').font.bold).toBe(true);
+ expect(sheet.getCell('G5').value).toBe('（1）');expect(sheet.getCell('C9').value).toBe('未定案題目');expect(sheet.getCell('H9').value).toBe('___');expect(sheet.getCell('A1').formula).toBe('1+1');
+ for(const promptAddress of ['H5','A1','D5'])await expect(renderNotes({format:'xlsx',original},[{...values[0],locator:{...values[0].locator as Extract<FinalValue['locator'],{kind:'cell'}>,promptAddress}}],false)).rejects.toThrow();
+});
 it('文字從後往前回填、Markdown 轉義與 TXT 來源，未定案保留',async()=>{
  const original=Buffer.from('甲 ___，乙 _____，丙 ___');
  const answers:FinalValue[]=[{question_id:'1',answer:'*特殊*',source:'student',locator:{kind:'text',start:2,end:5}},{question_id:'2',answer:'更長的答案',source:'teacher_correction',locator:{kind:'text',start:9,end:14}}];

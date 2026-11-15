@@ -8,6 +8,7 @@
 
 老師以 POST /api/sessions/:sessionId/teams 建立組別（name），取得六位數字組碼。「分組管理」透過 GET /api/sessions/:sessionId/groups 取得分組名單。「顯示加入碼」使用 POST /api/sessions/:sessionId/teams/:teamId/code 並傳入 `reuse: true`。有效的新版組碼會原樣顯示，已過期或只有舊版雜湊時才會補發。老師可直接分享該組的學生加入連結，學生開啟後只需填姓名。
 學生頁以 POST /api/join 傳入組碼 code、姓名 name。其 API 請求帶 `X-Quiz-View: student`，Socket 握手帶 `auth.view = "student"`。伺服器核對學生憑證後決定活動與組別。同組不同裝置可各自加入。
+學生分頁另將隨機 UUID 存在 `sessionStorage`，API 帶 `X-Quiz-Student-Tab`、Socket 帶 `auth.studentTab` 選取該分頁專用的 HttpOnly 憑證 Cookie 與 CSRF Cookie。分頁識別碼本身不是登入憑證；後端仍驗證 Cookie、有效期及撤銷狀態。指定分頁的憑證不存在或失效時不會退回其他學生的 Cookie。重新整理保留身分，新的獨立分頁須各自加入；未傳分頁識別碼的舊 API 呼叫仍沿用原本的 Cookie 流程。
 活動進行中學生要換到同教室其他組別，由老師以 PATCH /api/sessions/:sessionId/members/:id 指定 `teamId`。學生的現有分頁會同步換組，歷史提交及得標仍保留原組。DELETE /api/sessions/:sessionId/teams/:teamId 會移除現行分組並撤銷組碼及組員的教室身分，保留歷史作答。
 
 老師以 POST /api/sessions/:sessionId/projector 取得投影加入碼。投影也使用 /api/join，無須學生姓名。

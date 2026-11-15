@@ -2,10 +2,11 @@ import { readFile } from 'node:fs/promises';
 import { enterTeacher } from '../helpers/teacher-page.js';
 import pg from 'pg';
 import { test,expect } from '@playwright/test';
-test('老師、同組雙裝置與投影完成兩題組、同步鎖定及教師補正',async({browser})=>{
+test('同一瀏覽器的不同組分頁、同組雙裝置與投影維持各自身分並完成搶答',async({browser})=>{
  test.setTimeout(90000);
- const contexts=await Promise.all([browser.newContext(),browser.newContext(),browser.newContext(),browser.newContext()]);
- const [teacher,member,projector,second]=await Promise.all(contexts.map(c=>c.newPage()));
+ const contexts=await Promise.all([browser.newContext(),browser.newContext(),browser.newContext()]);
+ const [teacher,member,projector]=await Promise.all(contexts.map(c=>c.newPage()));
+ const second=await contexts[0].newPage();
  try{
   await enterTeacher(teacher);await teacher.getByLabel('活動名稱').fill('端到端教室');await teacher.getByRole('button',{name:'建立教室',exact:true}).click();
   await teacher.getByLabel('選擇學習單').setInputFiles({name:'activity.txt',mimeType:'text/plain',buffer:Buffer.from('甲 ___ 乙 ___ 丙 ___\n丁 ___ 戊 ___ 己 ___ 庚 ___')});
@@ -54,6 +55,11 @@ test('老師、同組雙裝置與投影完成兩題組、同步鎖定及教師�
   await expect(teacher.getByText(firstPrompt,{exact:true})).toBeVisible();
   await expect(student.getByText(firstPrompt,{exact:true})).toHaveCount(0);
   await teacher.getByRole('button',{name:'開放搶答'}).click();
+  await expect(student.getByText('我的組別：A 組',{exact:true})).toBeVisible();
+  await expect(second.getByText('我的組別：B 組',{exact:true})).toBeVisible();
+  await student.reload();await second.reload();
+  await expect(student.getByText('我的組別：A 組',{exact:true})).toBeVisible();
+  await expect(second.getByText('我的組別：B 組',{exact:true})).toBeVisible();
   await expect(student.getByRole('textbox',{name:'小題 1',exact:true})).toHaveAccessibleDescription(firstPrompt);
   await expect(student.getByRole('textbox',{name:'小題 2',exact:true})).toHaveAccessibleDescription('甲 ___ 乙 【___】 丙 ___');
   await expect(projector.getByText(firstPrompt,{exact:true})).toHaveCount(0);
@@ -62,6 +68,8 @@ test('老師、同組雙裝置與投影完成兩題組、同步鎖定及教師�
   await member.getByLabel('小題 1',{exact:true}).fill('自己的草稿');
   await student.getByRole('button',{name:'送出本組答案'}).click();await expect(student.getByRole('alert')).toBeVisible();await expect(student.getByRole('textbox',{name:'小題 2',exact:true})).toHaveValue('no');await student.getByRole('textbox',{name:'小題 1',exact:true}).fill('yes');
   await student.getByRole('button',{name:'送出本組答案'}).click();await expect(member.getByText('本組已鎖定送出')).toBeVisible();await expect(member.getByText('自己的草稿')).toHaveCount(0);
+  await expect(second.getByRole('button',{name:'送出本組答案'})).toBeEnabled();
+  await expect(second.getByText('本組已鎖定送出')).toHaveCount(0);
   await expect(projector.getByText('已作答 1／2 組')).toBeVisible();await expect(projector.locator('.answer')).toHaveCount(0);
   for(let i=1;i<=3;i++)await second.getByLabel('小題 '+i,{exact:true}).fill(i===1?'yes':'no');await second.getByRole('button',{name:'送出本組答案'}).click();await expect(projector.getByText('已作答 2／2 組')).toBeVisible();
   await member.reload();await expect(member.getByText('本組已鎖定送出')).toBeVisible();

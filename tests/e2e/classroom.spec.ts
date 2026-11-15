@@ -85,7 +85,8 @@ test('老師、同組雙裝置與投影完成兩題組、同步鎖定及教師�
   const records=await readFile((await file.path())!,'utf8');expect(records.trim().split('\r\n')).toHaveLength(13);expect(records).toContain('teacher_correction');
   const other=teacher.waitForEvent('download');await teacher.getByRole('button',{name:'最終答案 CSV'}).click();const csv=await readFile((await (await other).path())!,'utf8');
   const {schema}=JSON.parse(await readFile('.local/e2e-database.json','utf8'));const pool=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL??'postgresql://quiz:quiz_local_only@127.0.0.1:55432/quiz',options:'-c search_path='+schema});
-  try{const rows=(await pool.query('SELECT question_id,answer,source FROM final_answers')).rows;expect(rows).toHaveLength(7);for(const row of rows){const line=csv.split('\r\n').find(l=>l.includes(row.question_id));expect(line).toContain(row.source);expect(line).toContain(row.answer);}}finally{await pool.end();}
+  const {session_id}=await (await teacher.request.get('/api/me',{headers:{'X-Quiz-View':'teacher'}})).json();
+  try{const rows=(await pool.query('SELECT question_id,answer,source FROM final_answers WHERE session_id=$1',[session_id])).rows;expect(rows).toHaveLength(7);for(const row of rows){const line=csv.split('\r\n').find(l=>l.includes(row.question_id));expect(line).toContain(row.source);expect(line).toContain(row.answer);}}finally{await pool.end();}
   const notes=teacher.waitForEvent('download');await teacher.getByRole('button',{name:'完成版學習單'}).click();expect(await readFile((await (await notes).path())!,'utf8')).toContain('教師提供答案（無組別答對）');
  }finally{await Promise.all(contexts.map(c=>c.close()));}
 });

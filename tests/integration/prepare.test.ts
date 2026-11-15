@@ -5,6 +5,52 @@ import { it,expect } from 'vitest';
 import { testDatabase } from '../helpers/database.js';
 import { createApp } from '../../apps/server/src/app.js';
 import ExcelJS from 'exceljs';
+it('題目位置不可覆蓋答案、公式或超出範圍；共用合併題目須一致',async()=>{
+ const db=await testDatabase();
+ try{
+  const book=new ExcelJS.Workbook(),sheet=book.addWorksheet('學習單');
+  sheet.addRow(['題號','題目','作答','公式']);sheet.addRow([1,'共用題目','___']);sheet.addRow([2,'','___']);sheet.mergeCells('B2:B3');sheet.getCell('D2').value={formula:'1+1',result:2};
+  const agent=request.agent(createApp(db.pool)),origin='http://localhost:5173';
+  const host=(await createTeacherSession(agent,'題目定位')).body,path='/api/sessions/'+host.sessionId;
+  const doc=(await agent.post(path+'/imports').set('Origin',origin).set('X-CSRF-Token',host.csrf).field('ranges',JSON.stringify({'學習單':'A1:D3'})).attach('file',Buffer.from(await book.xlsx.writeBuffer()),'prompts.xlsx')).body;
+  const save=(questions:any[])=>agent.put(path+'/mapping').set('Origin',origin).set('X-CSRF-Token',host.csrf).send({documentId:doc.documentId,questions,confirm:true});
+  await save(doc.questions).expect(200);
+  const conflict=await save(doc.questions.map((q:any,i:number)=>({...q,prompt:i?'不同題目':'共用題目'})));
+  expect(conflict.body.code).toBe('PROMPT_CONFLICT');
+  for(const promptAddress of ['C2','D2','B3','B4'])await save(doc.questions.map((q:any,i:number)=>i?q:{...q,locator:{...q.locator,promptAddress}})).expect(400);
+  await save(doc.questions.map((q:any)=>({...q,prompt:'共同修改',locator:{...q.locator,promptAddress:'B2'}}))).expect(200);
+  const saved=(await agent.get(path+'/imports')).body;
+  expect(saved.documents[0].confirmed).toBe(true);expect(saved.questions.map((q:any)=>q.locator.promptAddress)).toEqual(['B2','B2']);
+ }finally{await db.close();}
+});
+it('新增與刪除映射和答案一併儲存；失敗不留下半套設定，舊亂碼檔名正常顯示',async()=>{
+ const db=await testDatabase();
+ try{
+  const agent=request.agent(createApp(db.pool)),origin='http://localhost:5173';
+  const host=(await createTeacherSession(agent,'新增刪除')).body,path='/api/sessions/'+host.sessionId;
+  const put=(body:any)=>agent.put(path+'/mapping').set('Origin',origin).set('X-CSRF-Token',host.csrf).send(body);
+  const name='guided notes_單題_範例.txt';
+  const doc=(await agent.post(path+'/imports').set('Origin',origin).set('X-CSRF-Token',host.csrf).attach('file',Buffer.from('___ 答案 ___'),name)).body;
+  expect((await db.pool.query('SELECT name FROM documents WHERE id=$1',[doc.documentId])).rows[0].name).toBe(name);
+  await db.pool.query('UPDATE documents SET name=$2 WHERE id=$1',[doc.documentId,Buffer.from(name).toString('latin1')]);
+  expect((await agent.get(path+'/imports')).body.documents[0].name).toBe(name);
+  const manual={id:randomUUID(),label:'3',prompt:'手動補充',groupKey:'3',locator:{kind:'text',start:4,end:6}};
+  const questions=[doc.questions[0],manual,doc.questions[1]],keys=[{questionId:manual.id,primaryAnswer:'答案',accepted:['其他寫法'],caseSensitive:true}];
+  await put({documentId:doc.documentId,questions,keys,cooldownSeconds:7,confirm:true}).expect(200);
+  const saved=(await agent.get(path+'/imports')).body;
+  expect(saved.documents[0].confirmed).toBe(true);
+  expect(saved.questions.map((q:any)=>q.id)).toEqual(questions.map(q=>q.id));
+  expect(saved.questions[1]).toMatchObject({primary_answer:'答案',accepted:['其他寫法'],case_sensitive:true});
+  await put({documentId:doc.documentId,questions:[manual],keys:[{...keys[0],primaryAnswer:null}],confirm:true}).expect(400);
+  expect((await agent.get(path+'/imports')).body).toEqual(saved);
+  await put({documentId:doc.documentId,questions:[],keys:[],confirm:true}).expect(400);
+  await put({documentId:doc.documentId,questions:[],keys:[],confirm:false}).expect(200);
+  const empty=(await agent.get(path+'/imports')).body;
+  expect(empty.questions).toEqual([]);expect(empty.documents[0].confirmed).toBe(false);
+  expect((await db.pool.query('SELECT * FROM answer_keys')).rowCount).toBe(0);
+  await put({documentId:doc.documentId,questions:[manual],keys,confirm:true}).expect(200);
+ }finally{await db.close();}
+});
 it('映射衝突、重複與不連續題組拒收；確認、合併拆分、答案設定及啟用後凍結',async()=>{
  const db=await testDatabase();
  try{

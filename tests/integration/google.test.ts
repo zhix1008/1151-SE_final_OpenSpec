@@ -113,7 +113,8 @@ it('副本建立回應遺失可找回；原檔衝突拒絕、寫後待查只核�
  vi.stubEnv('TOKEN_ENCRYPTION_KEY','de'.repeat(32));
  const db=await testDatabase();
  try{
-  const original={properties:{title:'測試稿'},sheets:[{properties:{sheetId:0,title:'表'},data:[{rowData:[{values:[{userEnteredValue:{stringValue:'請填 ___'}}]}]}]}]};
+  const cell=(text:string)=>({userEnteredValue:{stringValue:text}});
+  const original={properties:{title:'測試稿'},sheets:[{properties:{sheetId:0,title:'表'},data:[{rowData:[{values:[cell('題號'),cell('題目'),cell('作答')]},{values:[cell('1'),cell('原本題目'),cell('___')]}]}]}]};
   let live=structuredClone(original);
   const copy={properties:{title:'副本'},sheets:[{properties:{sheetId:0,title:'Sheet1'}}]};
   const output={find:vi.fn(async()=>'copyId'),create:vi.fn(async():Promise<string>=>{throw new Error('lost response');}),update:vi.fn(async(..._args:any[])=>{})};
@@ -124,27 +125,32 @@ it('副本建立回應遺失可找回；原檔衝突拒絕、寫後待查只核�
   const post=(path:string,body:any)=>host.post(path).set('Origin',origin).set('X-CSRF-Token',h.csrf).send(body);
   await db.pool.query('INSERT INTO google_connections VALUES($1,$2,now())',[h.sessionId,encrypt({access_token:'fake'},h.sessionId)]);
   const doc=(await post('/api/google/import',{spreadsheetId:'testSpreadsheet',selections:[{sheetId:0,title:'表'}]})).body;
+  await host.put(base+'/mapping').set('Origin',origin).set('X-CSRF-Token',h.csrf).send({documentId:doc.documentId,questions:doc.questions.map((q:any)=>({...q,prompt:'修改後的題目'}))}).expect(200);
   await post(base+'/confirm',{documentId:doc.documentId});await post(base+'/activate',{});
   for(const action of ['open','close','supplement','finalize']){
    const state=(await host.get(base+'/state')).body;
    expect((await post(base+'/commands',{action,requestId:crypto.randomUUID(),roundId:state.round.id,expectedVersion:state.version,answers:{[doc.questions[0].id]:'=老師'}})).status).toBe(200);
   }
   const exp=(mode:string,previewId?:string)=>post('/api/google/export',{mode,requestId:crypto.randomUUID(),previewId});
+  const version=(await host.get(base+'/state')).body.version;
+  await db.pool.query("INSERT INTO export_jobs(id,session_id,request_id,result_version,format,status,external_id) VALUES($1,$2,$3,$4,'google-copy','COMPLETE','legacy-copy')",[crypto.randomUUID(),h.sessionId,crypto.randomUUID(),version]);
   expect((await exp('copy')).status).toBe(502);
   expect((await exp('copy')).body.spreadsheetId).toBe('copyId');expect((await exp('copy')).body.spreadsheetId).toBe('copyId');
   expect(output.create).toHaveBeenCalledTimes(1);expect(output.update).toHaveBeenCalledTimes(1);
-  const copyBatch=output.update.mock.calls[0][2];expect(JSON.stringify(copyBatch)).toContain('請填 =老師');
-  const preview=(await exp('preview')).body;expect(preview.targets).toEqual(['表!A1']);
-  live.sheets[0].data[0].rowData[0].values[0].userEnteredValue.stringValue='外部修改';
+  const copyBatch=output.update.mock.calls[0][2];expect(JSON.stringify(copyBatch)).toContain('=老師');expect(JSON.stringify(copyBatch)).toContain('修改後的題目');
+  const preview=(await exp('preview')).body;expect(preview.targets).toEqual(['表!C2','表!B2']);
+  live.sheets[0].data[0].rowData[1].values[1].userEnteredValue.stringValue='外部修改';
   expect((await exp('overwrite',preview.previewId)).body.code).toBe('GOOGLE_SOURCE_CHANGED');
   live=structuredClone(original);
   output.update.mockImplementationOnce(async(_tokens,id,batch)=>{
-   expect(id).toBe('testSpreadsheet');live.sheets[0].data[0].rowData[0].values=batch[0].updateCells.rows[0].values;
+   expect(id).toBe('testSpreadsheet');
+   for(const request of batch){const update=request.updateCells;live.sheets[0].data[0].rowData[update.start.rowIndex].values[update.start.columnIndex]=update.rows[0].values[0];}
    throw new Error('lost response');
   });
   expect((await exp('overwrite',preview.previewId)).body.code).toBe('GOOGLE_VERIFY_REQUIRED');
   expect((await exp('overwrite',preview.previewId)).body.spreadsheetId).toBe('testSpreadsheet');
   expect(output.update).toHaveBeenCalledTimes(2);
+  expect(live.sheets[0].data[0].rowData[1].values[1].userEnteredValue.stringValue).toBe('修改後的題目');
   expect((await db.pool.query('SELECT answer,source FROM final_answers')).rows).toEqual([{answer:'=老師',source:'teacher_no_winner'}]);
  }finally{await db.close();}
 });

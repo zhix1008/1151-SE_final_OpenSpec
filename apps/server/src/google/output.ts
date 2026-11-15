@@ -2,6 +2,7 @@ import type { sheets_v4 as Sheets } from 'googleapis';
 import { isDeepStrictEqual } from 'node:util';
 import { ensure } from '../errors.js';
 import { replaceRanges, sources, type FinalValue } from '../exports/render.js';
+import { googlePromptTargets,coordinates } from '../imports/prompt-targets.js';
 
 type Snapshot = Sheets.Schema$Spreadsheet;
 type Cell = Sheets.Schema$CellData;
@@ -27,7 +28,7 @@ export function sameSource(a: Snapshot,b: Snapshot) {
 export function requireUnchangedSource(imported:Snapshot,current:Snapshot){
  ensure(sameSource(imported,current),'GOOGLE_SOURCE_CHANGED','原稿已變更，請改用完成版副本');
 }
-export function answerCells(snapshot:Snapshot, answers:FinalValue[]) {
+export function answerCells(snapshot:Snapshot, answers:FinalValue[],source?:any) {
  const groups = new Map<string, FinalValue[]>();
  for(const answer of answers){
   const loc=answer.locator;
@@ -35,7 +36,7 @@ export function answerCells(snapshot:Snapshot, answers:FinalValue[]) {
   const key=JSON.stringify([loc.sheet,loc.address]);
   groups.set(key,[...(groups.get(key)??[]),answer]);
  }
- return [...groups.values()].map(group=>{
+ const targets=[...groups.values()].map(group=>{
   const loc=group[0].locator;
   ensure(loc.kind==='cell','INVALID_MAPPING','試算表需要儲存格定位');
   const sheet=snapshot.sheets?.find(s=>s.properties?.title===loc.sheet);
@@ -48,8 +49,16 @@ export function answerCells(snapshot:Snapshot, answers:FinalValue[]) {
   const text=loc.start===undefined?group[0].answer.trim():replaceRanges(old.userEnteredValue?.stringValue??'',group,a=>a.answer.trim());
   const note=[old.note,...group.map(a=>sources[a.source]+'：'+a.answer.trim())].filter(Boolean).join('\n');
   const cell:Cell={userEnteredValue:{stringValue:text},note,userEnteredFormat:{...old.userEnteredFormat,backgroundColorStyle:{rgbColor:{red:1,green:0.9,blue:0.54}},textFormat:{...old.userEnteredFormat?.textFormat,bold:true}}};
-  return {target:loc.sheet+'!'+loc.address,start,cell};
+  return {target:loc.sheet+'!'+loc.address,start,cell,kind:'answer' as 'answer'|'prompt'};
  });
+ for(const prompt of googlePromptTargets(snapshot,answers,source)){
+  const sheet=snapshot.sheets!.find(s=>s.properties?.title===prompt.sheet)!;
+  const {row,column}=coordinates(prompt.address),start={sheetId:sheet.properties!.sheetId!,rowIndex:row-1,columnIndex:column-1};
+  const old=cellAt(sheet,start.rowIndex,start.columnIndex);
+  const cell:Cell={userEnteredValue:{stringValue:prompt.prompt},userEnteredFormat:{...old.userEnteredFormat,wrapStrategy:'WRAP'},...(old.note?{note:old.note}:{})};
+  targets.push({target:prompt.sheet+'!'+prompt.address,start,cell,kind:'prompt'});
+ }
+ return targets;
 }
 export type TargetCells=ReturnType<typeof answerCells>;
 export function answerRequests(targets:TargetCells):Request[] {
@@ -60,6 +69,7 @@ export function matchesWritten(snapshot:Snapshot,targets:TargetCells){
   const sheet=snapshot.sheets?.find(s=>s.properties?.sheetId===t.start.sheetId);
   if(!sheet)return false;
   const actual=cellAt(sheet,t.start.rowIndex,t.start.columnIndex);
+  if(t.kind==='prompt')return (actual.userEnteredValue?.stringValue??'')===t.cell.userEnteredValue?.stringValue && (actual.note??'')===(t.cell.note??'') && actual.userEnteredFormat?.wrapStrategy==='WRAP';
   const color=actual.userEnteredFormat?.backgroundColorStyle?.rgbColor;
   const expected=t.cell.userEnteredFormat?.backgroundColorStyle?.rgbColor;
   // Sheets stores RGB at byte precision and returns normalized floating-point channels.

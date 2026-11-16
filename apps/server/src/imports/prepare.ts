@@ -7,12 +7,6 @@ import { teacher,transaction } from '../auth.js';
 import { ensure } from '../errors.js';
 import { bounds,limits,type Locator } from './parse.js';
 import { xlsxPromptTargets,googlePromptTargets } from './prompt-targets.js';
-import { publishState } from '../classroom/realtime.js';
-
-async function notifyClassroom(c:pg.PoolClient,sessionId:string){
- const teams=(await c.query('SELECT id FROM teams WHERE session_id=$1 AND retired_at IS NULL',[sessionId])).rows;
- await publishState(c,sessionId,['teacher','projector',...teams.map(t=>'team:'+t.id)]);
-}
 
 const interval={start:z.number().int().nonnegative(),end:z.number().int().positive()};
 const locator=z.union([z.object({kind:z.literal('text'),...interval}),z.object({kind:z.literal('cell'),sheet:z.string().min(1),address:z.string().regex(/^[A-Z]{1,3}[1-9]\d*$/),start:interval.start.optional(),end:interval.end.optional(),promptAddress:z.string().regex(/^[A-Z]{1,3}[1-9]\d*$/).optional()})]);
@@ -103,7 +97,7 @@ export function preparationRouter(pool:pg.Pool){
    for(const q of body.questions){
     let group=groups.get(q.groupKey);if(!group){group=randomUUID();groups.set(q.groupKey,group);await c.query('INSERT INTO question_groups VALUES($1,$2,$3,$4,$5)',[group,sessionId,doc.id,groups.size,String(groups.size)]);}
     const ordinal=(order.get(group)??0)+1;order.set(group,ordinal);
-    await c.query('INSERT INTO questions VALUES($1,$2,$3,$4,$5,$6,$7)',[q.id,sessionId,group,ordinal,String(ordinal),q.prompt,q.locator]);
+    await c.query('INSERT INTO questions VALUES($1,$2,$3,$4,$5,$6,$7)',[q.id,sessionId,group,ordinal,q.label,q.prompt,q.locator]);
     const k=keys.find(k=>k.question_id===q.id);if(k)await c.query('INSERT INTO answer_keys VALUES($1,$2,$3,$4)',[q.id,k.primary_answer,JSON.stringify(k.accepted),k.case_sensitive]);
    }
    if(body.keys)await saveKeys(c,sessionId,body.keys,body.cooldownSeconds??session.cooldown_seconds);
@@ -134,25 +128,8 @@ export function preparationRouter(pool:pg.Pool){
    const documents=(await c.query('SELECT DISTINCT d.id,d.confirmed FROM question_groups g JOIN documents d ON d.id=g.document_id WHERE g.session_id=$1',[sessionId])).rows;
    ensure(documents.length===1&&documents[0].confirmed,'PREVIEW_REQUIRED','請先確認題組及回填位置');
    const groups=(await c.query('SELECT id FROM question_groups WHERE session_id=$1 ORDER BY ordinal',[sessionId])).rows;
-   await c.query('UPDATE questions SET label=ordinal::text WHERE session_id=$1',[sessionId]);
-   await c.query('UPDATE question_groups SET label=ordinal::text WHERE session_id=$1',[sessionId]);
    for(const g of groups)await c.query('INSERT INTO rounds(id,session_id,group_id) VALUES($1,$2,$3)',[randomUUID(),sessionId,g.id]);
    await c.query("UPDATE sessions SET status='ACTIVE',version=version+1 WHERE id=$1",[sessionId]);
-   await notifyClassroom(c,sessionId);
   });res.json({status:'ACTIVE'});
- });
- router.post('/sessions/:sessionId/return-to-preparation',async(req,res)=>{
-  const sessionId=z.uuid().parse(req.params.sessionId);teacher(res,sessionId);
-  const {expectedVersion}=z.object({expectedVersion:z.number().int().nonnegative()}).parse(req.body);
-  await transaction(pool,async c=>{
-   const session=(await c.query('SELECT * FROM sessions WHERE id=$1 FOR UPDATE',[sessionId])).rows[0];
-   ensure(session?.status==='ACTIVE','NOT_ACTIVE','目前不在活動控制台');
-   ensure(session.version===expectedVersion,'VERSION_CONFLICT','教室狀態已更新，請重新取得狀態');
-   const started=await c.query("SELECT 1 FROM rounds WHERE session_id=$1 AND (opened_at IS NOT NULL OR status<>'PREPARED') LIMIT 1",[sessionId]);
-   ensure(!started.rowCount,'ACTIVITY_STARTED','已開放過搶答，無法返回準備頁');
-   await c.query('DELETE FROM rounds WHERE session_id=$1',[sessionId]);
-   await c.query("UPDATE sessions SET status='PREPARED',version=version+1 WHERE id=$1",[sessionId]);
-   await notifyClassroom(c,sessionId);
-  });res.json({status:'PREPARED'});
  });return router;
 }

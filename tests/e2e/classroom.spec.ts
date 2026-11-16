@@ -12,8 +12,8 @@ test('同一瀏覽器的不同組分頁、同組雙裝置與投影維持各自�
   await teacher.getByLabel('選擇學習單').setInputFiles({name:'activity.txt',mimeType:'text/plain',buffer:Buffer.from('甲 ___ 乙 ___ 丙 ___\n丁 ___ 戊 ___ 己 ___ 庚 ___')});
   await expect(teacher.getByText('activity.txt',{exact:false})).toBeVisible();
   const firstPrompt='細胞中合成蛋白質的構造是 ___。';
-  await expect(teacher.getByLabel('第 1 筆題目',{exact:true})).toHaveValue('甲 【___】 乙 ___ 丙 ___');
-  await teacher.getByLabel('第 1 筆題目',{exact:true}).fill(firstPrompt);
+  await expect(teacher.getByLabel('小題 1 的題目',{exact:true})).toHaveValue('甲 【___】 乙 ___ 丙 ___');
+  await teacher.getByLabel('小題 1 的題目',{exact:true}).fill(firstPrompt);
   const groups=teacher.getByLabel('題組',{exact:true}),keys=teacher.getByLabel('主要標準答案（可留空）');
   for(let i=0;i<7;i++){await groups.nth(i).fill(i<3?'1':i<6?'2':'3');await keys.nth(i).fill('yes');}
   await teacher.getByLabel('組別名稱').fill('A 組');await teacher.getByRole('button',{name:'新增組別',exact:true}).click();
@@ -83,8 +83,8 @@ test('同一瀏覽器的不同組分頁、同組雙裝置與投影維持各自�
   await expect(student.locator('.results').getByText(firstPrompt,{exact:true})).toBeVisible();
   await teacher.getByRole('button',{name:'開放搶答'}).click();await expect(student.getByRole('button',{name:/冷卻中/})).toBeDisabled();
   await student.reload();await expect(student.getByRole('button',{name:/冷卻中/})).toBeDisabled();
-  for(const label of ['小題 1','小題 2','小題 3'])await second.getByLabel(label,{exact:true}).fill('yes');await second.getByRole('button',{name:'送出本組答案'}).click();
-  for(const label of ['小題 1','小題 2','小題 3'])await student.getByLabel(label,{exact:true}).fill('no');
+  for(const label of ['小題 4','小題 5','小題 6'])await second.getByLabel(label,{exact:true}).fill('yes');await second.getByRole('button',{name:'送出本組答案'}).click();
+  for(const label of ['小題 4','小題 5','小題 6'])await student.getByLabel(label,{exact:true}).fill('no');
   await expect(student.getByRole('button',{name:'送出本組答案'})).toBeEnabled({timeout:8000});await student.getByRole('button',{name:'送出本組答案'}).click();
   await expect(student.getByText('本組已鎖定送出')).toBeVisible();await teacher.getByRole('button',{name:'結束搶答，開始審核'}).click();await expect(teacher.getByText('候選：B 組 · 答對 3 題')).toBeVisible();await teacher.getByRole('button',{name:'確認定案'}).click();await teacher.getByRole('button',{name:'開放搶答'}).click();
   await teacher.getByRole('button',{name:'結束搶答，開始審核'}).click();await expect(teacher.getByText('沒有組別答對',{exact:true})).toBeVisible();await teacher.getByRole('button',{name:'確認定案'}).click();await expect(teacher.getByText('活動完成 · 老師')).toBeVisible();

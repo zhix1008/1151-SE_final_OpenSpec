@@ -3,7 +3,7 @@ import { api } from './api';
 import { GoogleImport } from './google-import';
 import { StudentInvite } from './entry';
 import type { Actions } from './main';
-import { orderedQuestions,renumberQuestions } from './preparation-input';
+import { orderedQuestions } from './preparation-input';
 export function Preparation({who,state,busy,run,refresh,googleReturn,openGroups}:Actions&{openGroups:()=>void;who:any;state:any;refresh:()=>Promise<void>;googleReturn:string|null}){
  const [doc,setDoc]=useState<any>(null),[questions,setQuestions]=useState<any[]>([]),[codes,setCodes]=useState<{name:string;code:string;teamId?:string;collapsed?:boolean}[]>([]);
  const base='/sessions/'+who.session_id;
@@ -22,9 +22,9 @@ export function Preparation({who,state,busy,run,refresh,googleReturn,openGroups}
   const data=new FormData();data.set('file',xlsx);data.set('sheets',JSON.stringify(included));data.set('ranges',JSON.stringify(Object.fromEntries(Object.entries(ranges).filter(([sheet,r])=>included.includes(sheet)&&r))));
   await api(base+'/imports',data);setXlsx(null);await reload();await refresh();
  }
- async function reload(){const data=await api(base+'/imports');setDoc(data.documents[0]??null);setSaveError('');setSaved('');setQuestions(renumberQuestions(data.questions.map((q:any)=>({...q,groupKey:String(q.group_ordinal),primary:q.primary_answer??'',accepted:(q.accepted??[]).join('\n'),caseSensitive:q.case_sensitive??false}))));}
+ async function reload(){const data=await api(base+'/imports');setDoc(data.documents[0]??null);setSaveError('');setSaved('');setQuestions(data.questions.map((q:any)=>({...q,groupKey:String(q.group_ordinal),primary:q.primary_answer??'',accepted:(q.accepted??[]).join('\n'),caseSensitive:q.case_sensitive??false})));}
  useEffect(()=>{void run(reload);},[]);
- function update(index:number,patch:any){setQuestions(q=>renumberQuestions(q.map((value,i)=>i===index?{...value,...patch}:value)));dirty();}
+ function update(index:number,patch:any){setQuestions(q=>q.map((value,i)=>i===index?{...value,...patch}:value));dirty();}
  async function save(confirm:boolean){
   setSaveError('');setSaved('');
   try{
@@ -49,14 +49,14 @@ export function Preparation({who,state,busy,run,refresh,googleReturn,openGroups}
    <button className="secondary" disabled={busy} onClick={()=>void run(async()=>{await api(base+'/codes/revoke',{code:c.code});setCodes(v=>v.filter(x=>x.code!==c.code));})}>撤銷此加入碼</button>
   </>}
  </div>)}</div></section>
- {doc&&<section className="card"><h3>3 · 確認題組與答案位置</h3><p>{doc.name} · {questions.length} 小題 · {doc.confirmed?'已確認':'尚未確認'}</p><p id="numbering-help">同題組填相同數字，必須連續。各題組的小題自動從 1 編號，刪除後重新連號。公式位置不可回填；沒有標準答案的格子由老師核對。</p>{questions.map((q,index)=><div className="question-edit" key={q.id}>
- <button type="button" className="secondary" disabled={busy} aria-label={'移除第 '+(index+1)+' 筆題目'} onClick={()=>{setQuestions(v=>renumberQuestions(v.filter(item=>item.id!==q.id)));dirty();}}>移除此填空</button>
- <label htmlFor={"question-text-"+q.id}>第 {index+1} 筆題目</label>
+ {doc&&<section className="card"><h3>3 · 確認題組與答案位置</h3><p>{doc.name} · {questions.length} 小題 · {doc.confirmed?'已確認':'尚未確認'}</p><p>同題組填相同數字，必須連續。公式位置不可回填；沒有標準答案的格子由老師核對。</p>{questions.map((q,index)=><div className="question-edit" key={q.id}>
+ <button type="button" className="secondary" disabled={busy} aria-label={'移除小題 '+q.label} onClick={()=>{setQuestions(v=>v.filter(item=>item.id!==q.id));dirty();}}>移除此填空</button>
+ <label htmlFor={"question-text-"+q.id}>小題 {q.label} 的題目</label>
  <textarea id={"question-text-"+q.id} className="prompt-editor" maxLength={5000} rows={2} value={q.prompt} placeholder="輸入這一小題的題目文字" onChange={e=>update(index,{prompt:e.target.value})}/>
- <div className="grid three"><label>題組<input value={q.groupKey} onChange={e=>update(index,{groupKey:e.target.value})}/></label><label>小題標號<input value={q.label} readOnly aria-describedby="numbering-help"/></label><label>主要標準答案（可留空）<input value={q.primary??''} onChange={e=>update(index,{primary:e.target.value})}/></label></div><details open={q.manual||undefined}><summary>回填位置與可接受寫法</summary><p>請指定原學習單的答案位置；儲存時會依原稿位置排序，不會自動修改學習單內容。</p><LocatorEditor locator={q.locator} update={locator=>update(index,{locator})}/><label>其他可接受寫法（每行一個）<textarea value={q.accepted??''} onChange={e=>update(index,{accepted:e.target.value})}/></label><label className="check"><input type="checkbox" checked={q.caseSensitive??false} onChange={e=>update(index,{caseSensitive:e.target.checked})}/>區分英文大小寫</label></details></div>)}
+ <div className="grid three"><label>題組<input value={q.groupKey} onChange={e=>update(index,{groupKey:e.target.value})}/></label><label>小題標號<input value={q.label} onChange={e=>update(index,{label:e.target.value})}/></label><label>主要標準答案（可留空）<input value={q.primary??''} onChange={e=>update(index,{primary:e.target.value})}/></label></div><details open={q.manual||undefined}><summary>回填位置與可接受寫法</summary><p>請指定原學習單的答案位置；儲存時會依原稿位置排序，不會自動修改學習單內容。</p><LocatorEditor locator={q.locator} update={locator=>update(index,{locator})}/><label>其他可接受寫法（每行一個）<textarea value={q.accepted??''} onChange={e=>update(index,{accepted:e.target.value})}/></label><label className="check"><input type="checkbox" checked={q.caseSensitive??false} onChange={e=>update(index,{caseSensitive:e.target.checked})}/>區分英文大小寫</label></details></div>)}
  <button type="button" className="secondary" disabled={busy||questions.length>=200} onClick={()=>{
   const next=(field:string)=>String(Math.max(0,...questions.map(q=>Number(q[field])||0))+1);
-  setQuestions(v=>renumberQuestions([...v,{id:crypto.randomUUID(),groupKey:next('groupKey'),label:next('label'),prompt:'',primary:'',accepted:'',manual:true,locator:['txt','md'].includes(doc.format)?{kind:'text',start:undefined,end:undefined}:{kind:'cell',sheet:doc.source?.sheets?.[0]??doc.source?.selections?.[0]?.title??'',address:''}}]));dirty();
+  setQuestions(v=>[...v,{id:crypto.randomUUID(),groupKey:next('groupKey'),label:next('label'),prompt:'',primary:'',accepted:'',manual:true,locator:['txt','md'].includes(doc.format)?{kind:'text',start:undefined,end:undefined}:{kind:'cell',sheet:doc.source?.sheets?.[0]??doc.source?.selections?.[0]?.title??'',address:''}}]);dirty();
  }}>手動新增填空</button>
  <form onSubmit={e=>{e.preventDefault();const confirm=(e.nativeEvent as SubmitEvent).submitter?.getAttribute('value')!=='draft';void run(()=>save(confirm));}}><label>得標組下一題冷卻秒數<input name="cooldown" type="number" required min={5} max={10} value={cooldown} onChange={e=>{setCooldown(Number(e.target.value));dirty();}}/></label>
  {saveError&&<p className="error" role="alert">{saveError}</p>}<p aria-live="polite">{saved}</p>

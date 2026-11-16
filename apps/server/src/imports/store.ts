@@ -19,7 +19,6 @@ export async function storeDocument(pool:pg.Pool,sessionId:string,name:string,fo
    let group=groups.get(q.groupKey);
    if(!group){group=randomUUID();groups.set(q.groupKey,group);await c.query('INSERT INTO question_groups VALUES($1,$2,$3,$4,$5)',[group,sessionId,documentId,groups.size,String(groups.size)]);}
    const ordinal=(order.get(group)??0)+1;order.set(group,ordinal);
-   q.label=String(ordinal);
    await c.query('INSERT INTO questions VALUES($1,$2,$3,$4,$5,$6,$7)',[q.id,sessionId,group,ordinal,q.label,q.prompt,q.locator]);
   }
   await c.query('UPDATE sessions SET version=version+1 WHERE id=$1',[sessionId]);

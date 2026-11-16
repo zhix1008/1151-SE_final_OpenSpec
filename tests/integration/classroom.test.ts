@@ -37,44 +37,11 @@ async function classroom(groupCount=2,teamCount=3,teamSize=2){
  const submit=(team:number,member:number,roundId:string,answers:any,requestId=randomUUID())=>teams[team].members[member].agent.post(base+'/commands').set('Origin',origin).set('X-CSRF-Token',teams[team].members[member].csrf).send({action:'submit',requestId,roundId,answers});
  return {db,app,host,h,base,post,questions,teams,state,command,submit};
 }
-it('未開題可返回準備並刪題重編，首次開題後不可返回',async()=>{
- const f=await classroom(2,1,1);
- try{
-  const initial=await f.state(),member=f.teams[0].members[0];
-  expect(initial.canReturnToPreparation).toBe(true);
-  await member.agent.post(f.base+'/return-to-preparation').set('Origin',origin).set('X-CSRF-Token',member.csrf).send({expectedVersion:initial.version}).expect(403);
-  expect((await f.post('/return-to-preparation',{expectedVersion:initial.version-1})).body.code).toBe('VERSION_CONFLICT');
-  await f.post('/return-to-preparation',{expectedVersion:initial.version}).expect(200);
-  const prepared=await f.state();expect(prepared.status).toBe('PREPARED');expect(prepared.round).toBeNull();expect(prepared.keys).toHaveLength(6);expect(prepared.teams).toEqual(initial.teams);
-  expect((await member.agent.get(f.base+'/state')).body.round).toBeNull();
-  expect((await f.db.pool.query('SELECT * FROM rounds')).rowCount).toBe(0);
-  const imported=(await f.host.get(f.base+'/imports')).body,remaining=imported.questions.slice(4).map((q:any)=>({...q,groupKey:'old-group-2',label:'99'}));
-  await f.host.put(f.base+'/mapping').set('Origin',origin).set('X-CSRF-Token',f.h.csrf).send({documentId:imported.documents[0].id,questions:remaining,confirm:true}).expect(200);
-  await f.post('/activate',{}).expect(200);
-  const ready=await f.state();expect(ready.round.label).toBe('1');expect(ready.round.questions.map((q:any)=>q.label)).toEqual(['1','2']);expect(ready.round.questions.map((q:any)=>q.id)).toEqual(remaining.map((q:any)=>q.id));expect(ready.round.id).not.toBe(initial.round.id);
-  expect((await f.command('open')).status).toBe(200);
-  const opened=await f.state();expect(opened.canReturnToPreparation).toBe(false);
-  expect((await f.post('/return-to-preparation',{expectedVersion:opened.version})).body.code).toBe('ACTIVITY_STARTED');
-  const student=(await member.agent.get(f.base+'/state')).body;expect(student.round.label).toBe('1');expect(student.round.questions.map((q:any)=>q.label)).toEqual(['1','2']);
-  await f.command('close');const closed=await f.state();expect((await f.post('/return-to-preparation',{expectedVersion:closed.version})).body.code).toBe('ACTIVITY_STARTED');
- }finally{await f.db.close();}
-});
-it('開放搶答與返回準備同時請求，只允許其中一個成功',async()=>{
- const f=await classroom(1,1,1);
- try{
-  const initial=await f.state();
-  const results=await Promise.all([f.post('/commands',{requestId:randomUUID(),action:'open',roundId:initial.round.id,expectedVersion:initial.version}),f.post('/return-to-preparation',{expectedVersion:initial.version})]);
-  expect(results.filter(r=>r.status===200)).toHaveLength(1);
-  const state=await f.state();
-  if(state.status==='PREPARED'){expect(state.round).toBeNull();expect((await f.db.pool.query('SELECT * FROM rounds')).rowCount).toBe(0);}
-  else {expect(state.round.status).toBe('OPEN');expect(state.canReturnToPreparation).toBe(false);}
- }finally{await f.db.close();}
-});
 it('同組競爭只存完整首份；拒收不占額度，關題後冪等，三題降至一題與下一題重設',async()=>{
  const f=await classroom();
  try{
   const initial=await f.state(),roundId=initial.round.id,ids=initial.round.questions.map((q:any)=>q.id);
-  const expectedQuestions=f.questions.slice(0,3).map(({id,prompt}:any,i:number)=>({id,label:String(i+1),prompt}));
+  const expectedQuestions=f.questions.slice(0,3).map(({id,label,prompt}:any)=>({id,label,prompt}));
   expect(initial.round.questions).toEqual(expectedQuestions);
   const waiting=(await f.teams[0].members[0].agent.get(f.base+'/state')).body;
   expect(waiting.round.questions.every((q:any)=>!('prompt' in q))).toBe(true);

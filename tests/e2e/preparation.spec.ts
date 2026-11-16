@@ -10,10 +10,10 @@ test('老師修改與新增的題目會連同最終答案寫回 XLSX 原欄位',
  await enterTeacher(page);await page.getByLabel('活動名稱').fill('題目回填');await page.getByRole('button',{name:'建立教室'}).click();
  await page.getByLabel('選擇學習單').setInputFiles({name:'題目回填.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(await book.xlsx.writeBuffer())});
  await page.getByRole('button',{name:'匯入選定工作表'}).click();
- await page.getByLabel('第 1 筆題目',{exact:true}).fill('修改後題目');await page.getByLabel('主要標準答案（可留空）').fill('答案一');
+ await page.getByLabel('小題 1 的題目').fill('修改後題目');await page.getByLabel('主要標準答案（可留空）').fill('答案一');
  await page.getByRole('button',{name:'手動新增填空'}).click();
- const manual=page.locator('.question-edit').filter({has:page.getByLabel('第 2 筆題目',{exact:true})});
- await manual.getByLabel('第 2 筆題目',{exact:true}).fill('手動新增題目');await manual.getByLabel('主要標準答案（可留空）').fill('答案二');
+ const manual=page.locator('.question-edit').filter({has:page.getByLabel('小題 2 的題目')});
+ await manual.getByLabel('小題 2 的題目').fill('手動新增題目');await manual.getByLabel('主要標準答案（可留空）').fill('答案二');
  await manual.getByLabel('儲存格（合併區左上角）',{exact:true}).fill('C3');await manual.getByLabel('題目儲存格（可留空自動辨識）').fill('B3');
  await page.getByRole('button',{name:'儲存設定並確認預覽'}).click();await expect(page.getByText('設定已儲存，預覽已確認。')).toBeVisible();await page.reload();
  await manual.getByText('回填位置與可接受寫法').click();await expect(manual.getByLabel('題目儲存格（可留空自動辨識）')).toHaveValue('B3');
@@ -40,27 +40,26 @@ test('中文 XLSX 檔名正確，手動新增可儲存、排序、確認及刪�
  await expect(page.getByText(name+' · 2 小題 · 尚未確認')).toBeVisible();
  const save=page.getByRole('button',{name:'儲存設定',exact:true}),confirm=page.getByRole('button',{name:'儲存設定並確認預覽'});
  await page.getByRole('button',{name:'手動新增填空'}).click();
- const manualId=await page.getByLabel('第 3 筆題目',{exact:true}).getAttribute('id');
- const manual=page.locator('.question-edit').filter({has:page.locator('#'+manualId)});
+ const manual=page.locator('.question-edit').filter({has:page.getByLabel('小題 3 的題目',{exact:true})});
  await expect(manual.getByLabel('儲存格（合併區左上角）')).toBeVisible();
- await manual.getByLabel('第 3 筆題目',{exact:true}).fill('新增的題目');
- await confirm.click();await expect(page.getByRole('alert')).toContainText('第 3 筆題目（題組 3 · 小題 1）：請填寫工作表與回填儲存格');
+ await manual.getByLabel('小題 3 的題目').fill('新增的題目');
+ await confirm.click();await expect(page.getByRole('alert')).toContainText('小題 3：請填寫工作表與回填儲存格');
  await manual.getByLabel('儲存格（合併區左上角）').fill('B3');
  await manual.getByRole('checkbox',{name:'只替換格內一段文字'}).check();
  await manual.getByLabel('起始位置（從 0 起算）').fill('0');await manual.getByLabel('結束位置（不含）').fill('5');
  await manual.getByLabel('主要標準答案（可留空）').fill('標準答案');
  await manual.getByLabel('其他可接受寫法（每行一個）').fill('別名');
  await confirm.click();await expect(page.getByText('設定已儲存，預覽已確認。')).toBeVisible();
- expect(await page.getByLabel('小題標號').evaluateAll(nodes=>nodes.map(n=>(n as HTMLInputElement).value))).toEqual(['1','1','1']);
+ expect(await page.getByLabel('小題標號').evaluateAll(nodes=>nodes.map(n=>(n as HTMLInputElement).value))).toEqual(['1','3','2']);
  await page.reload();await expect(page.getByText(name+' · 3 小題 · 已確認')).toBeVisible();
  await expect(manual.getByLabel('主要標準答案（可留空）')).toHaveValue('標準答案');
- await manual.getByRole('button',{name:'移除第 2 筆題目'}).click();await save.click();
+ await manual.getByRole('button',{name:'移除小題 3'}).click();await save.click();
  await expect(page.getByText('設定已儲存；確認預覽後即可啟用活動。')).toBeVisible();
  await page.reload();await expect(page.locator('.question-edit')).toHaveCount(2);
- await page.getByRole('button',{name:'移除第 1 筆題目',exact:true}).click();await page.getByRole('button',{name:'移除第 1 筆題目',exact:true}).click();
+ await page.getByRole('button',{name:'移除小題 1',exact:true}).click();await page.getByRole('button',{name:'移除小題 2',exact:true}).click();
  await save.click();await expect(page.getByText('設定已儲存；確認預覽後即可啟用活動。')).toBeVisible();await page.reload();
  await expect(page.locator('.question-edit')).toHaveCount(0);await expect(confirm).toBeDisabled();
- await page.getByRole('button',{name:'手動新增填空'}).click();await page.getByLabel('第 1 筆題目',{exact:true}).fill('重新新增');await page.getByLabel('儲存格（合併區左上角）').fill('B3');
+ await page.getByRole('button',{name:'手動新增填空'}).click();await page.getByLabel('小題 1 的題目').fill('重新新增');await page.getByLabel('儲存格（合併區左上角）').fill('B3');
  await confirm.click();await page.getByRole('button',{name:'啟用活動，進入控制台'}).click();await expect(page.getByRole('button',{name:'開放搶答'})).toBeVisible();
 });
 
@@ -71,10 +70,10 @@ test('文字學習單手動填空要求有效區間，儲存後保留題目與�
  await page.getByRole('button',{name:'手動新增填空'}).click();
  const confirm=page.getByRole('button',{name:'儲存設定並確認預覽'});
  await confirm.click();await expect(page.getByRole('alert')).toContainText('有效的起始與結束位置');
- await page.getByLabel('第 1 筆題目',{exact:true}).fill('請填入答案');await page.getByLabel('起始位置（從 0 起算）').fill('3');await page.getByLabel('結束位置（不含）').fill('5');
+ await page.getByLabel('小題 1 的題目').fill('請填入答案');await page.getByLabel('起始位置（從 0 起算）').fill('3');await page.getByLabel('結束位置（不含）').fill('5');
  await page.getByLabel('主要標準答案（可留空）').fill('測試');await confirm.click();
  await expect(page.getByText('設定已儲存，預覽已確認。')).toBeVisible();await page.reload();
- await expect(page.getByLabel('第 1 筆題目',{exact:true})).toHaveValue('請填入答案');await expect(page.getByLabel('主要標準答案（可留空）')).toHaveValue('測試');
+ await expect(page.getByLabel('小題 1 的題目')).toHaveValue('請填入答案');await expect(page.getByLabel('主要標準答案（可留空）')).toHaveValue('測試');
 });
 
 test('Google 匯入授權返回後直接選 Drive 試算表，再選工作表範圍',async({page})=>{
@@ -134,7 +133,7 @@ test('教師選取 XLSX 工作表與範圍，只能在修正映射後啟用',asy
  await page.getByRole('checkbox',{name:'封面',exact:true}).uncheck();
  await page.getByLabel('課堂 的範圍（留空使用整張）').fill('B2:C3');await page.getByRole('button',{name:'匯入選定工作表'}).click();
  await expect(page.getByText('selection.xlsx · 1 小題 · 尚未確認')).toBeVisible();
- await expect(page.getByRole('textbox',{name:'第 1 筆題目'})).toHaveValue('請填 ___');
+ await expect(page.getByRole('textbox',{name:'小題 1 的題目'})).toHaveValue('請填 ___');
  const activate=page.getByRole('button',{name:'啟用活動，進入控制台'});
  await expect(activate).toBeDisabled();await page.getByText('回填位置與可接受寫法').click();
  const target=page.getByLabel('儲存格（合併區左上角）');

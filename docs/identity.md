@@ -16,6 +16,7 @@
 
 GET /api/me 可確認目前身分，不回傳憑證雜湊。
 GET /api/sessions/:sessionId/members 僅供主持查詢成員及 credential_id。
+DELETE /api/sessions/:sessionId/members/:id 移除學生，回傳 `{deleted:true}`。需有效老師登入、該教室主持身分、同源 Origin 與 CSRF；不存在、跨教室或已移除的學生回傳 404，非該教室主持回傳 403。操作以教室交易鎖序列化，將 `members.removed_at` 設為移除時間並撤銷該學生所有憑證。分組與學生列表不再顯示該學生，現有 Socket 會斷線；歷史作答及其外鍵保留。若持有效組碼重新加入，會建立新學生身分。
 POST /api/credentials/:id/revoke 撤銷工作階段，現有 Socket 會被斷線。
 POST /api/sessions/:sessionId/codes/revoke 傳入 code 可撤銷加入碼；不會自動撤銷已加入成員，需另撤銷其工作階段。
 

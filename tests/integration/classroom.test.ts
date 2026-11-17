@@ -326,3 +326,35 @@ it('主 CSV 保留待核對、作廢與取消資格；零提交保存在最終�
   }finally{await zero.db.close();}
  }finally{await f.db.close();}
 });
+
+it('老師移除學生保留作答、撤銷所有憑證並拒絕越權與換組',async()=>{
+ const f=await classroom(1,1,2);
+ try{
+  const member=f.teams[0].members[0],other=f.teams[0].members[1],id=member.who.member_id;
+  const endpoint=f.base+'/members/'+id;
+  const remove=(csrf=f.h.csrf)=>f.host.delete(endpoint).set('Origin',origin).set('X-CSRF-Token',csrf).send({});
+  await request(f.app).delete(endpoint).set('Origin',origin).send({}).expect(401);
+  await remove('invalid').expect(403);
+  await member.agent.delete(endpoint).set('Origin',origin).set('X-CSRF-Token',member.csrf).send({}).expect(403);
+  const outsider=request.agent(f.app),foreign=(await createTeacherSession(outsider,'其他教室')).body;
+  await outsider.delete(endpoint).set('Origin',origin).set('X-CSRF-Token',foreign.csrf).send({}).expect(403);
+  await f.host.delete(f.base+'/members/'+randomUUID()).set('Origin',origin).set('X-CSRF-Token',f.h.csrf).send({}).expect(404);
+  await f.command('open');
+  const state=await f.state(),answers=Object.fromEntries(state.round.questions.map((q:any)=>[q.id,'yes']));
+  await f.submit(0,0,state.round.id,answers).expect(200);
+  const before=(await f.db.pool.query('SELECT * FROM submissions')).rows;
+  // Multiple credentials for the same member must all be revoked.
+  await f.db.pool.query(`INSERT INTO credentials(id,session_id,team_id,member_id,role,token_hash,csrf_hash,expires_at)
+   SELECT $2,session_id,team_id,member_id,role,$3,csrf_hash,expires_at FROM credentials WHERE id=$1`,[member.who.id,randomUUID(),randomUUID()]);
+  await remove().expect(200);
+  expect((await f.db.pool.query('SELECT removed_at FROM members WHERE id=$1',[id])).rows[0].removed_at).not.toBeNull();
+  expect((await f.db.pool.query('SELECT * FROM credentials WHERE member_id=$1 AND revoked_at IS NULL',[id])).rowCount).toBe(0);
+  expect((await f.db.pool.query('SELECT * FROM submissions')).rows).toEqual(before);
+  expect((await f.host.get(f.base+'/groups')).body[0].members.map((m:any)=>m.id)).toEqual([other.who.member_id]);
+  expect((await f.host.get(f.base+'/members')).body.every((m:any)=>m.id!==id)).toBe(true);
+  await member.agent.get(f.base+'/state').expect(401);
+  await other.agent.get(f.base+'/state').expect(200);
+  await f.host.patch(endpoint).set('Origin',origin).set('X-CSRF-Token',f.h.csrf).send({teamId:f.teams[0].teamId}).expect(404);
+  await remove().expect(404);
+ }finally{await f.db.close();}
+});

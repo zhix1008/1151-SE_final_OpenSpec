@@ -113,10 +113,10 @@ export function authRouter(pool:pg.Pool, onRevoke:(credentialId:string)=>void=()
    if(access.role==='student') {
     ensure(name,'INVALID_INPUT','請填寫顯示名稱',400);
     if(previous?.role==='student'&&previous.session_id===access.session_id&&previous.team_id===access.team_id&&
-     (await c.query('SELECT 1 FROM members WHERE id=$1 AND name=$2',[previous.member_id,name])).rowCount){
+     (await c.query('SELECT 1 FROM members WHERE id=$1 AND name=$2 AND removed_at IS NULL',[previous.member_id,name])).rowCount){
      member=previous.member_id;
     }else{
-     member=id();await c.query('INSERT INTO members VALUES($1,$2,$3,$4)',[member,access.session_id,access.team_id,name]);
+     member=id();await c.query('INSERT INTO members(id,session_id,team_id,name) VALUES($1,$2,$3,$4)',[member,access.session_id,access.team_id,name]);
     }
     await publishState(c,access.session_id,['teacher']);
    }
@@ -141,7 +141,7 @@ export function authRouter(pool:pg.Pool, onRevoke:(credentialId:string)=>void=()
  });
  router.get('/sessions/:sessionId/members',async(req,res)=>{
   const sessionId=z.uuid().parse(req.params.sessionId);teacher(res,sessionId);
-  const members=await pool.query('SELECT m.id,m.name,m.team_id,c.id AS credential_id,c.revoked_at FROM members m LEFT JOIN credentials c ON c.member_id=m.id JOIN teams t ON t.id=m.team_id WHERE m.session_id=$1 AND t.retired_at IS NULL',[sessionId]);
+  const members=await pool.query('SELECT m.id,m.name,m.team_id,c.id AS credential_id,c.revoked_at FROM members m LEFT JOIN credentials c ON c.member_id=m.id JOIN teams t ON t.id=m.team_id WHERE m.session_id=$1 AND m.removed_at IS NULL AND t.retired_at IS NULL',[sessionId]);
   res.json(members.rows);
  });
  router.post('/credentials/:id/revoke',async(req,res)=>{

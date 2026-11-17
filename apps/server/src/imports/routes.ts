@@ -30,7 +30,7 @@ export function importRouter(pool:pg.Pool){
   const sessionId=z.uuid().parse(req.params.sessionId);teacher(res,sessionId);
   const docs=await pool.query('SELECT id,name,format,source,sha256,confirmed,created_at FROM documents WHERE session_id=$1 ORDER BY created_at DESC',[sessionId]);
   const questions=await pool.query('SELECT q.*,g.ordinal AS group_ordinal,k.primary_answer,k.accepted,k.case_sensitive FROM questions q JOIN question_groups g ON g.id=q.group_id LEFT JOIN answer_keys k ON k.question_id=q.id WHERE q.session_id=$1 ORDER BY g.ordinal,q.ordinal',[sessionId]);
-  res.json({documents:docs.rows.map(doc=>({...doc,name:doc.format==='google'?doc.name:uploadFilename(doc.name)})),questions:questions.rows});
+  res.json({documents:docs.rows.map(doc=>({...doc,name:doc.format==='google'?doc.name:uploadFilename(doc.name)})),questions:questions.rows.map(q=>({...q,label:String(q.ordinal)}))});
  });
  return router;
 }

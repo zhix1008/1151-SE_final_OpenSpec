@@ -65,7 +65,7 @@ export function groupManagement(pool:pg.Pool){
   const session=z.uuid().parse(req.params.sessionId);teacher(res,session);
   const {rows}=await pool.query(`SELECT t.id,t.name,code.id AS code_id,code.expires_at,
    COALESCE((SELECT json_agg(json_build_object('id',m.id,'name',m.name) ORDER BY m.name,m.id)
-    FROM members m WHERE m.team_id=t.id),'[]') AS members
+    FROM members m WHERE m.team_id=t.id AND m.removed_at IS NULL),'[]') AS members
    FROM teams t LEFT JOIN LATERAL (SELECT a.id,a.expires_at FROM access_codes a WHERE a.team_id=t.id AND a.redisplayable
     AND a.revoked_at IS NULL AND a.expires_at>now() ORDER BY a.expires_at DESC LIMIT 1) code ON true
    WHERE t.session_id=$1 AND t.retired_at IS NULL ORDER BY t.name,t.id`,[session]);
@@ -98,11 +98,23 @@ export function groupManagement(pool:pg.Pool){
   teacher(res,session);
   await transaction(pool,async db=>{
    await lockTeam(db,session,team);
-   const updated=await db.query('UPDATE members m SET team_id=$3 FROM teams t WHERE m.id=$1 AND m.session_id=$2 AND t.id=m.team_id AND t.retired_at IS NULL',[id,session,team]);
+   const updated=await db.query('UPDATE members m SET team_id=$3 FROM teams t WHERE m.id=$1 AND m.session_id=$2 AND m.removed_at IS NULL AND t.id=m.team_id AND t.retired_at IS NULL',[id,session,team]);
    ensure(updated.rowCount,'NOT_FOUND','找不到這名學生',404);
    await publishState(db,session,['teacher']);
   });
   res.json({teamId:team});
+ });
+ router.delete('/sessions/:sessionId/members/:id',async(req,res)=>{
+  const session=z.uuid().parse(req.params.sessionId),id=z.uuid().parse(req.params.id);
+  teacher(res,session);
+  await transaction(pool,async db=>{
+   ensure((await db.query('SELECT id FROM sessions WHERE id=$1 FOR UPDATE',[session])).rowCount,'NOT_FOUND','找不到教室',404);
+   const removed=await db.query('UPDATE members SET removed_at=now() WHERE id=$1 AND session_id=$2 AND removed_at IS NULL',[id,session]);
+   ensure(removed.rowCount,'NOT_FOUND','找不到這名學生',404);
+   await db.query('UPDATE credentials SET revoked_at=now() WHERE member_id=$1 AND session_id=$2 AND revoked_at IS NULL',[id,session]);
+   await publishState(db,session,['teacher']);
+  });
+  res.json({deleted:true});
  });
  router.delete('/sessions/:sessionId/teams/:teamId',async(req,res)=>{
   const session=z.uuid().parse(req.params.sessionId),team=z.uuid().parse(req.params.teamId);teacher(res,session);

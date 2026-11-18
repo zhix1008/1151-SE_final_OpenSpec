@@ -37,12 +37,11 @@ export function Preparation({who,state,busy,run,refresh,googleReturn,openGroups}
  {xlsx&&<fieldset><legend>選擇工作表與範圍</legend>{tabs.map(name=><div key={name}><label className="check"><input type="checkbox" checked={included.includes(name)} onChange={e=>setIncluded(e.target.checked?[...included,name]:included.filter(n=>n!==name))}/>{name}</label><label>{name} 的範圍（留空使用整張）<input value={ranges[name]??''} placeholder="A1:H20" onChange={e=>setRanges({...ranges,[name]:e.target.value.toUpperCase()})}/></label></div>)}<button disabled={busy||!included.length} onClick={()=>void run(importSelected)}>匯入選定工作表</button></fieldset>}
  <GoogleImport busy={busy} run={run} googleReturn={googleReturn} onImported={async()=>{await reload();await refresh();}}/>
  </div><div className="card"><h3>2 · 建立組別</h3><button className="secondary" onClick={openGroups}>開啟分組管理</button><form onSubmit={e=>{e.preventDefault();const form=e.currentTarget,name=String(new FormData(form).get('name'));void run(async()=>{const value=await api(base+'/teams',{name});setCodes(c=>[...c,{name,code:value.code,teamId:value.teamId}]);form.reset();await refresh();});}}><label>組別名稱<input name="name" required maxLength={80}/></label><button disabled={busy}>新增組別</button></form>{!state.teams.length&&<p>尚未建立組別</p>}
- {state.teams.filter((team:any)=>!codes.some(c=>c.teamId===team.id)).map((team:any)=><div key={team.id}>{team.name} <button className="secondary" disabled={busy} onClick={()=>void run(async()=>{
-  const {code}=await api(base+'/teams/'+team.id+'/code',{reuse:true});setCodes(c=>[...c,{name:team.name,teamId:team.id,code}]);
- })}>顯示組別加入碼</button></div>)}<button className="secondary" disabled={busy} onClick={()=>void run(async()=>{const value=await api(base+'/projector',{});setCodes(c=>[...c,{name:'投影',code:value.code}]);})}>產生投影加入碼</button>
- {codes.filter(c=>!c.teamId||state.teams.some((t:any)=>t.id===c.teamId)).map(c=><div className="notice" key={c.code}>
-  <strong>{c.name} 加入碼</strong>
-  <button type="button" className="secondary" aria-expanded={!c.collapsed} onClick={()=>{
+ <button className="secondary" disabled={busy} onClick={()=>void run(async()=>{const value=await api(base+'/projector',{});setCodes(c=>[...c,{name:'投影',code:value.code}]);})}>產生投影加入碼</button>
+ {[...[...state.teams].sort((a,b)=>a.name.localeCompare(b.name,'zh-TW',{numeric:true})||a.id.localeCompare(b.id)).map(team=>codes.find(c=>c.teamId===team.id)??{name:team.name,teamId:team.id,code:'',collapsed:true}),...codes.filter(c=>!c.teamId)].map(c=><div className="notice" key={c.teamId??c.code}>
+ <strong>{c.name} 加入碼</strong>
+  <button type="button" className="secondary" aria-expanded={!c.collapsed} disabled={busy} onClick={()=>{
+   if(!c.code){void run(async()=>{const {code}=await api(base+'/teams/'+c.teamId+'/code',{reuse:true});setCodes(current=>[...current,{name:c.name,teamId:c.teamId,code}]);});return;}
    setCodes(current=>current.map(item=>item.code===c.code?{...item,collapsed:!item.collapsed}:item));
   }}>{c.collapsed?'顯示加入碼':'收起加入碼'}</button>
   {!c.collapsed&&<><code>{c.code}</code>{c.teamId&&<StudentInvite code={c.code}/>}

@@ -39,11 +39,16 @@ export function GroupManagement({session,title,version,busy,run,refresh}:Actions
    }}>{expanded?'收起加入碼':'顯示加入碼'}</button>
    {expanded&&group.code&&<div className="notice"><strong>{group.name} 加入碼</strong><code>{group.code}</code><StudentInvite code={group.code}/>
     <small>有效至 {new Date(group.expires_at!).toLocaleString('zh-TW')}</small></div>}
-   <ul className="roster">{group.members.map(student=><li key={student.id}><strong>{student.name}</strong>
-    {groups.length>1&&<label>移動 {student.name} 至<select value={group.id} disabled={busy} onChange={e=>{
+   <ul className="roster">{group.members.map(student=><li className="flex items-center justify-between gap-3" key={student.id}><strong title={student.name}>{student.name}</strong><div className="roster-actions">
+    {groups.length>1&&<label>移動至<select aria-label={'移動 '+student.name+' 至'} value={group.id} disabled={busy} onChange={e=>{
      const teamId=e.target.value;void run(async()=>{await api(base+'/members/'+student.id,{teamId},'PATCH');await reload();setMessage('已將 '+student.name+' 移至「'+groups.find(g=>g.id===teamId)?.name+'」');});
     }}>{groups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label>}
-   </li>)}</ul>
+    <button type="button" className="secondary" disabled={busy} onClick={()=>{
+     if(confirm('移除學生「'+student.name+'」？學生將退出教室，既有作答會保留。'))void run(async()=>{
+      await api(base+'/members/'+student.id,{},'DELETE');await reload();setMessage('已移除學生「'+student.name+'」');
+     });
+    }}>移除學生</button>
+   </div></li>)}</ul>
    <button className="secondary" disabled={busy} onClick={()=>{
     if(confirm('刪除「'+group.name+'」？組碼將失效，組員需要重新加入其他組別；既有作答會保留。'))void run(async()=>{
      await api(base+'/teams/'+group.id,{},'DELETE');await reload();setMessage('已刪除「'+group.name+'」');

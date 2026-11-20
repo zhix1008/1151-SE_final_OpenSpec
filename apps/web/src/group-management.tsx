@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react';
 import {api} from './api';
 import {StudentInvite} from './entry';
 import type {Actions} from './main';
+import {GroupImport} from './group-import';
 
 type Group={id:string;name:string;code:string|null;expires_at:string|null;members:{id:string;name:string}[]};
 export function GroupManagement({session,title,version,busy,run,refresh}:Actions&{session:string;title:string;version:number;refresh:()=>Promise<void>}){
@@ -28,6 +29,7 @@ export function GroupManagement({session,title,version,busy,run,refresh}:Actions
    e.preventDefault();const form=e.currentTarget,name=new FormData(form).get('name');
    void run(async()=>{const team=await api(base+'/teams',{name});form.reset();setShown(s=>({...s,[team.teamId]:true}));await reload();setMessage('已新增「'+name+'」');});
   }}><label>組別名稱<input name="name" required maxLength={80}/></label><button disabled={busy}>新增組別</button></form>
+  <GroupImport session={session} busy={busy} run={run} onImported={reload}/>
   {message&&<p role="status">{message}</p>}
   {!ready?<p>載入分組中…</p>:!groups.length?<p>尚未建立組別。</p>:<div className="grid two">{groups.map(group=>{
    const expanded=Boolean(shown[group.id]&&group.code&&group.expires_at&&Date.parse(group.expires_at)>Date.now());

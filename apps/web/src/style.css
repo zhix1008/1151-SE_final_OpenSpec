@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+.group-import { border: 1px solid #cbdadc; border-radius: 10px; padding: 16px; background: white; }
+.group-import table { width: 100%; border-collapse: collapse; margin: 16px 0; text-align: left; }
+.group-import th,.group-import td { border-bottom: 1px solid #dce5e8; padding: 8px; }
+.group-import a { display: inline-block; margin: 12px 0; color: #086b61; text-decoration: underline; }
+
 .classroom-links { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
 .classroom-links a { color: #086b61; text-decoration: underline; text-underline-offset: .2em; font-weight: 650; }
 .classroom-links .room-nav { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 16px; border: 1px solid #bad6d1; border-radius: 9px; background: white; text-decoration: none; }

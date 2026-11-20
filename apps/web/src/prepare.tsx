@@ -2,6 +2,7 @@ import React,{useState,useEffect} from 'react';
 import { api } from './api';
 import { GoogleImport } from './google-import';
 import { StudentInvite } from './entry';
+import {GroupImport} from './group-import';
 import type { Actions } from './main';
 import { orderedQuestions,renumberQuestions } from './preparation-input';
 export function Preparation({who,state,busy,run,refresh,googleReturn,openGroups}:Actions&{openGroups:()=>void;who:any;state:any;refresh:()=>Promise<void>;googleReturn:string|null}){
@@ -36,7 +37,7 @@ export function Preparation({who,state,busy,run,refresh,googleReturn,openGroups}
  return <><section className="grid two"><div className="card"><h3>1 · 匯入學習單</h3><p>TXT、Markdown 或 XLSX，最多 10 MiB、200 個填空。</p><label>選擇學習單<input type="file" accept=".txt,.md,.xlsx" disabled={busy} onChange={e=>{const file=e.target.files?.[0];if(file)void run(()=>upload(file));}}/></label>
  {xlsx&&<fieldset><legend>選擇工作表與範圍</legend>{tabs.map(name=><div key={name}><label className="check"><input type="checkbox" checked={included.includes(name)} onChange={e=>setIncluded(e.target.checked?[...included,name]:included.filter(n=>n!==name))}/>{name}</label><label>{name} 的範圍（留空使用整張）<input value={ranges[name]??''} placeholder="A1:H20" onChange={e=>setRanges({...ranges,[name]:e.target.value.toUpperCase()})}/></label></div>)}<button disabled={busy||!included.length} onClick={()=>void run(importSelected)}>匯入選定工作表</button></fieldset>}
  <GoogleImport busy={busy} run={run} googleReturn={googleReturn} onImported={async()=>{await reload();await refresh();}}/>
- </div><div className="card"><h3>2 · 建立組別</h3><button className="secondary" onClick={openGroups}>開啟分組管理</button><form onSubmit={e=>{e.preventDefault();const form=e.currentTarget,name=String(new FormData(form).get('name'));void run(async()=>{const value=await api(base+'/teams',{name});setCodes(c=>[...c,{name,code:value.code,teamId:value.teamId}]);form.reset();await refresh();});}}><label>組別名稱<input name="name" required maxLength={80}/></label><button disabled={busy}>新增組別</button></form>{!state.teams.length&&<p>尚未建立組別</p>}
+ </div><div className="card"><h3>2 · 建立組別</h3><button className="secondary" onClick={openGroups}>開啟分組管理</button><form onSubmit={e=>{e.preventDefault();const form=e.currentTarget,name=String(new FormData(form).get('name'));void run(async()=>{const value=await api(base+'/teams',{name});setCodes(c=>[...c,{name,code:value.code,teamId:value.teamId}]);form.reset();await refresh();});}}><label>組別名稱<input name="name" required maxLength={80}/></label><button disabled={busy}>新增組別</button></form><GroupImport session={who.session_id} busy={busy} run={run} onImported={refresh}/>{!state.teams.length&&<p>尚未建立組別</p>}
  <button className="secondary" disabled={busy} onClick={()=>void run(async()=>{const value=await api(base+'/projector',{});setCodes(c=>[...c,{name:'投影',code:value.code}]);})}>產生投影加入碼</button>
  {[...[...state.teams].sort((a,b)=>a.name.localeCompare(b.name,'zh-TW',{numeric:true})||a.id.localeCompare(b.id)).map(team=>codes.find(c=>c.teamId===team.id)??{name:team.name,teamId:team.id,code:'',collapsed:true}),...codes.filter(c=>!c.teamId)].map(c=><div className="notice" key={c.teamId??c.code}>
  <strong>{c.name} 加入碼</strong>

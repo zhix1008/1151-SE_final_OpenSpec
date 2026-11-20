@@ -7,7 +7,7 @@ import {transaction} from '../db.js';
 import {ensure} from '../errors.js';
 import {z} from 'zod';
 import {issueCode} from './management.js';
-import {publishState} from './realtime.js';
+import {publishTeamList} from './realtime.js';
 import {parseRoster,rosterTemplate} from './roster-workbook.js';
 const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:2*1024*1024,files:1,fields:2}});
 export function rosterImport(pool:pg.Pool){
@@ -41,7 +41,7 @@ export function rosterImport(pool:pg.Pool){
     if(!group.teamId){await db.query('INSERT INTO teams(id,session_id,name) VALUES($1,$2,$3)',[team,session,group.name]);await issueCode(db,session,'student',team);}
     for(const student of group.students)if(!student.exists)await db.query('INSERT INTO members(id,session_id,team_id,name,roster_imported) VALUES($1,$2,$3,$4,true)',[randomUUID(),session,team,student.name]);
    }
-   await publishState(db,session,['teacher','projector']);
+   await publishTeamList(db,session);
    return {...summary,imported:true};
   });res.json(result);
  });return router;

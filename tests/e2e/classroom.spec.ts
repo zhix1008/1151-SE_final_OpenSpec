@@ -55,6 +55,10 @@ test('同一瀏覽器的不同組分頁、同組雙裝置與投影維持各自�
   await expect(teacher.getByText(firstPrompt,{exact:true})).toBeVisible();
   await expect(student.getByText(firstPrompt,{exact:true})).toHaveCount(0);
   await teacher.getByRole('button',{name:'開放搶答'}).click();
+  for(const page of [teacher,student]){
+   await expect(page.getByLabel('作答進度')).toContainText('題組 1／3');await expect(page.getByLabel('作答進度')).toContainText('小題 1–3／7');
+   await expect(page.getByRole('region',{name:'組別排名'})).toContainText('已定案 0／3 題組');
+  }
   await expect(student.getByText('我的組別：A 組',{exact:true})).toBeVisible();
   await expect(second.getByText('我的組別：B 組',{exact:true})).toBeVisible();
   await student.reload();await second.reload();
@@ -80,15 +84,27 @@ test('同一瀏覽器的不同組分頁、同組雙裝置與投影維持各自�
   await teacher.getByRole('button',{name:'判正確',exact:true}).nth(1).click();await expect(teacher.getByText('候選：A 組 · 答對 2 題')).toBeVisible();await teacher.getByRole('button',{name:'判錯誤',exact:true}).nth(1).click();await expect(teacher.getByText('候選：A 組 · 答對 1 題')).toBeVisible();
   teacher.once('dialog',d=>d.accept('課堂覆核'));await teacher.getByRole('button',{name:'取消資格'}).first().click();await expect(teacher.getByText('候選：B 組 · 答對 1 題')).toBeVisible();teacher.once('dialog',d=>d.accept('恢復'));await teacher.getByRole('button',{name:'恢復資格'}).click();await expect(teacher.getByText('候選：A 組 · 答對 1 題')).toBeVisible();
   await teacher.getByRole('button',{name:'確認定案'}).click();await expect(projector.getByText('教師補正',{exact:true})).toHaveCount(2);
+  for(const page of [teacher,student]){
+   const board=page.getByRole('region',{name:'組別排名'});await expect(board).toContainText('已定案 1／3 題組');
+   for(const name of ['A 組','B 組']){const row=board.getByRole('row').filter({hasText:name});await expect(row.locator('td').first()).toHaveText('1');await expect(row.locator('td').last()).toHaveText('1');}
+  }
   await expect(student.locator('.results').getByText(firstPrompt,{exact:true})).toBeVisible();
   await teacher.getByRole('button',{name:'開放搶答'}).click();await expect(student.getByRole('button',{name:/冷卻中/})).toBeDisabled();
   await student.reload();await expect(student.getByRole('button',{name:/冷卻中/})).toBeDisabled();
+  await expect(student.getByLabel('作答進度')).toContainText('題組 2／3');await expect(student.getByLabel('作答進度')).toContainText('小題 4–6／7');
+  await expect(student.getByRole('region',{name:'組別排名'})).toContainText('本組第 1 名，答對 1 小題');
   for(const label of ['小題 1','小題 2','小題 3'])await second.getByLabel(label,{exact:true}).fill('yes');await second.getByRole('button',{name:'送出本組答案'}).click();
   for(const label of ['小題 1','小題 2','小題 3'])await student.getByLabel(label,{exact:true}).fill('no');
   await expect(student.getByRole('button',{name:'送出本組答案'})).toBeEnabled({timeout:8000});await student.getByRole('button',{name:'送出本組答案'}).click();
   await expect(student.getByText('本組已鎖定送出')).toBeVisible();await teacher.getByRole('button',{name:'結束搶答，開始審核'}).click();await expect(teacher.getByText('候選：B 組 · 答對 3 題')).toBeVisible();await teacher.getByRole('button',{name:'確認定案'}).click();await teacher.getByRole('button',{name:'開放搶答'}).click();
   await teacher.getByRole('button',{name:'結束搶答，開始審核'}).click();await expect(teacher.getByText('沒有組別答對',{exact:true})).toBeVisible();await teacher.getByRole('button',{name:'確認定案'}).click();await expect(teacher.getByText('活動完成 · 老師')).toBeVisible();
   await expect(projector.getByText('教師提供答案（無組別答對）',{exact:true})).toHaveCount(1);
+  for(const page of [teacher,student]){
+   const board=page.getByRole('region',{name:'組別排名'});await expect(board).toContainText('已定案 3／3 題組');
+   await expect(board.getByRole('row').filter({hasText:'B 組'}).locator('td')).toHaveText(['1','4']);
+   await expect(board.getByRole('row').filter({hasText:'A 組'}).locator('td')).toHaveText(['2','1']);
+   await expect(page.getByLabel('作答進度')).toContainText('小題 7／7');
+  }
   const download=teacher.waitForEvent('download');await teacher.getByRole('button',{name:'作答紀錄 CSV',exact:true}).click();const file=await download;expect(file.suggestedFilename()).toBe('submissions.csv');
   const records=await readFile((await file.path())!,'utf8');expect(records.trim().split('\r\n')).toHaveLength(13);expect(records).toContain('teacher_correction');
   const other=teacher.waitForEvent('download');await teacher.getByRole('button',{name:'最終答案 CSV'}).click();const csv=await readFile((await (await other).path())!,'utf8');

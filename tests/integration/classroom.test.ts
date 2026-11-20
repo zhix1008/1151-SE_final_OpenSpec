@@ -37,6 +37,36 @@ async function classroom(groupCount=2,teamCount=3,teamSize=2){
  const submit=(team:number,member:number,roundId:string,answers:any,requestId=randomUUID())=>teams[team].members[member].agent.post(base+'/commands').set('Origin',origin).set('X-CSRF-Token',teams[team].members[member].csrf).send({action:'submit',requestId,roundId,answers});
  return {db,app,host,h,base,post,questions,teams,state,command,submit};
 }
+it('排名只累計定案後各組答對小題，同分並列，補答、取消資格與作廢不加分',async()=>{
+ const f=await classroom(2,3,1);
+ try{
+  const student=async()=>(await f.teams[1].members[0].agent.get(f.base+'/state')).body;
+  await f.command('open');let state=await f.state();
+  expect(state.progress).toEqual({currentGroup:1,totalGroups:2,totalQuestions:6,questionStart:1,questionEnd:3,completedGroups:0});
+  const answers=(questions:any[],n:number)=>Object.fromEntries(questions.map((q:any,i:number)=>[q.id,i<n?'yes':'no']));
+  for(const [team,count] of [[0,2],[1,1],[2,3]])await f.submit(team,0,state.round.id,answers(state.round.questions,count));
+  expect((await student()).leaderboard.map((r:any)=>r.correctCount)).toEqual([0,0,0]);
+  await f.command('close');state=await f.state();
+  await f.command('verdict',{submissionId:state.submissions[1].id,questionId:state.round.questions[1].id,verdict:'CORRECT'});
+  await f.command('qualification',{submissionId:state.submissions[2].id,disqualified:true,reason:'覆核'});
+  expect((await student()).leaderboard.map((r:any)=>r.correctCount)).toEqual([0,0,0]);
+  state=await f.state();const finalize={requestId:randomUUID(),action:'finalize',roundId:state.round.id,expectedVersion:state.version};
+  await f.post('/commands',finalize).expect(200);await f.post('/commands',finalize).expect(200);
+  state=await f.state();expect(state.leaderboard.map((r:any)=>[r.teamName,r.correctCount,r.rank])).toEqual([['A',2,1],['B',2,1],['C',0,3]]);
+  expect((await student()).leaderboard).toEqual(state.leaderboard);
+  for(const row of state.leaderboard)expect(Object.keys(row).sort()).toEqual(['teamId','teamName','correctCount','rank','retired'].sort());
+  await f.command('open');state=await f.state();await f.submit(2,0,state.round.id,answers(state.round.questions,3));
+  await f.app.locals.engine.interruptOpenRounds();await f.command('recover',{recovery:'restart'});await f.command('open');state=await f.state();
+  expect(state.progress).toEqual({currentGroup:2,totalGroups:2,totalQuestions:6,questionStart:4,questionEnd:6,completedGroups:1});
+  expect(state.leaderboard.map((r:any)=>r.correctCount)).toEqual([2,2,0]);
+  await f.submit(1,0,state.round.id,answers(state.round.questions,1));await f.submit(2,0,state.round.id,answers(state.round.questions,2));
+  await f.command('close');await f.command('finalize');state=await f.state();
+  expect(state.progress.completedGroups).toBe(2);expect(state.leaderboard.map((r:any)=>[r.teamName,r.correctCount,r.rank])).toEqual([['B',3,1],['A',2,2],['C',2,2]]);
+  const before=(await student()).viewVersion;
+  await f.host.delete(f.base+'/teams/'+f.teams[0].teamId).set('Origin',origin).set('X-CSRF-Token',f.h.csrf).send({}).expect(200);
+  const after=await student();expect(after.viewVersion).toBeGreaterThan(before);expect(after.leaderboard.find((r:any)=>r.teamName==='A')).toMatchObject({correctCount:2,rank:2,retired:true});
+ }finally{await f.db.close();}
+});
 it('未開題可返回準備並刪題重編，首次開題後不可返回',async()=>{
  const f=await classroom(2,1,1);
  try{
@@ -94,11 +124,14 @@ it('同組競爭只存完整首份；拒收不占額度，關題後冪等，三�
   expect((await f.submit(1,0,roundId,answers)).status).toBe(200);
   expect((await f.submit(2,0,roundId,Object.fromEntries(ids.map((id:string)=>[id,'no'])))).status).toBe(200);
   const studentState=(await f.teams[0].members[0].agent.get(f.base+'/state')).body;
-  expect(studentState.submissions).toBeUndefined();expect(studentState.candidate).toBeUndefined();expect(studentState.keys).toBeUndefined();expect(JSON.stringify(studentState)).not.toContain('rank');
+  expect(studentState.submissions).toBeUndefined();expect(studentState.candidate).toBeUndefined();expect(studentState.keys).toBeUndefined();
+  const {leaderboard: standings,...privateRoundState}=studentState;
+  expect(JSON.stringify(privateRoundState)).not.toContain('rank');
+  expect(standings).toEqual(before.leaderboard);
   expect((await f.command('close')).status).toBe(200);
   const reviewStudent=(await other.get(f.base+'/state')).body;
   expect(reviewStudent.round.status).toBe('REVIEWING');
-  expect(Object.keys(reviewStudent).sort()).toEqual(['sessionId','title','status','role','teamName','teamId','viewVersion','serverTime','round','submission','results'].sort());
+  expect(Object.keys(reviewStudent).sort()).toEqual(['sessionId','title','status','role','teamName','teamId','viewVersion','serverTime','round','submission','results','progress','leaderboard'].sort());
   const retry=await f.submit(0,0,roundId,answers,requestId);expect(retry.status).toBe(200);expect(retry.body).toEqual(competing[0].body);
   expect((await f.submit(0,0,roundId,{...answers,[ids[0]]:'different'},requestId)).body.code).toBe('REQUEST_CONFLICT');
   let state=await f.state();expect(state.candidate.threshold).toBe(1);expect(state.candidate.winner.team_id).toBe(f.teams[0].teamId);

@@ -4,6 +4,7 @@ import { ensure } from '../errors.js';
 import { transaction,type Identity } from '../auth.js';
 import { candidate } from './judging.js';
 import type { ClassroomEngine,Receipt } from './engine.js';
+import {leaderboard} from './leaderboard.js';
 
 export function classroomRouter(engine:ClassroomEngine){
  const router=Router(),pool=engine.pool;
@@ -32,6 +33,10 @@ export function classroomRouter(engine:ClassroomEngine){
    const rounds=(await c.query('SELECT r.*,g.ordinal,g.ordinal::text AS label FROM rounds r JOIN question_groups g ON g.id=r.group_id WHERE r.session_id=$1 ORDER BY g.ordinal,r.attempt',[sessionId])).rows;
    const round=rounds.find(r=>['OPEN','REVIEWING','INTERRUPTED'].includes(r.status))??rounds.find(r=>r.status==='PREPARED')??rounds.filter(r=>r.status==='FINALIZED').at(-1);
    const common:any={sessionId,title:session.title,status:session.status,role:who.role,viewVersion:Number(version),serverTime:engine.stamp().time,round:null};
+   const groups=(await c.query('SELECT g.id,count(q.id)::int AS count FROM question_groups g JOIN questions q ON q.group_id=g.id WHERE g.session_id=$1 GROUP BY g.id,g.ordinal ORDER BY g.ordinal',[sessionId])).rows;
+   const currentIndex=groups.findIndex(g=>g.id===round?.group_id),before=groups.slice(0,Math.max(0,currentIndex)).reduce((n,g)=>n+g.count,0);
+   common.progress={currentGroup:currentIndex+1,totalGroups:groups.length,totalQuestions:groups.reduce((n,g)=>n+g.count,0),questionStart:currentIndex<0?0:before+1,questionEnd:currentIndex<0?0:before+groups[currentIndex].count,completedGroups:new Set(rounds.filter(r=>r.status==='FINALIZED').map(r=>r.group_id)).size};
+   if(who.role!=='projector')common.leaderboard=await leaderboard(c,sessionId);
    if(who.role==='student'){
     const team=(await c.query('SELECT t.id,t.name FROM credentials c JOIN teams t ON t.id=c.team_id WHERE c.id=$1 AND c.revoked_at IS NULL AND t.retired_at IS NULL',[who.id])).rows[0];
     ensure(team&&team.id===who.team_id,'TEAM_CHANGED','組別已變更，請重新取得教室身分',409);

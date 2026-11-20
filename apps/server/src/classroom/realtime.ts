@@ -5,6 +5,10 @@ import {randomUUID} from 'node:crypto';
 export async function publishState(db:pg.PoolClient,session:string,audiences:string[]){
  for(const audience of audiences)await db.query("INSERT INTO outbox(session_id,audience,view_version,event_name,payload) SELECT $1,$2,COALESCE(max(view_version),0)+1,'state.changed',$3::jsonb FROM outbox WHERE session_id=$1 AND audience=$2",[session,audience,JSON.stringify({eventId:randomUUID()})]);
 }
+export async function publishTeamList(db:pg.PoolClient,session:string){
+ const teams=(await db.query('SELECT id FROM teams WHERE session_id=$1 AND retired_at IS NULL',[session])).rows;
+ await publishState(db,session,['teacher','projector',...teams.map(t=>'team:'+t.id)]);
+}
 
 export async function acquireInstanceLock(pool:pg.Pool){
  const client=await pool.connect();

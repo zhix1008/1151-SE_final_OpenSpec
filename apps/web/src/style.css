@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+.question-progress { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 12px 0; font-size: 18px; }
+.question-progress strong { color: #086b61; }
+.leaderboard table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+.leaderboard th,.leaderboard td { text-align: left; border-bottom: 1px solid #dce5e8; padding: 12px 8px; overflow-wrap: anywhere; }
+.leaderboard .own-team { background: #e2f1ec; }
+
 .group-import { border: 1px solid #cbdadc; border-radius: 10px; padding: 16px; background: white; }
 .group-import table { width: 100%; border-collapse: collapse; margin: 16px 0; text-align: left; }
 .group-import th,.group-import td { border-bottom: 1px solid #dce5e8; padding: 8px; }

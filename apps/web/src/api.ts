@@ -1,4 +1,4 @@
-export function pageRole(){
+export function pageRole():'teacher'|'student'|'projector'|null{
  const path=window.location.pathname.replace(/\/$/,'');
  if(path==='/teacher')return 'teacher';
  if(path==='/student')return 'student';
@@ -11,8 +11,8 @@ export function studentTab(){
  if(!tab){tab=crypto.randomUUID();sessionStorage.setItem(key,tab);}
  return tab;
 }
-export async function api(path:string,body?:unknown,method=body===undefined?'GET':'POST'){
- const role=pageRole();
+export async function api(path:string,body?:unknown,method=body===undefined?'GET':'POST',view?:'teacher'|'student'|'projector'){
+ const role=view??pageRole();
  const tab=role==='student'?studentTab():null;
  const cookies=new URLSearchParams(document.cookie.split('; ').join('&'));
  const csrf=tab?cookies.get('quiz_student_'+tab+'_csrf'):cookies.get('quiz_'+role+'_csrf')??cookies.get('quiz_csrf');

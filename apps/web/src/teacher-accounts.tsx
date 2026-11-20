@@ -38,7 +38,7 @@ export function TeacherAccounts({account,onUpdate,busy,run}:Props){
   {message&&<p role="status" className="notice">{message}</p>}
   <div className="grid two">
    <form className="card" key={account.username} onSubmit={e=>{e.preventDefault();saveAccount(e.currentTarget,'self');}}>
-    <h3>我的帳號</h3>
+    <h3>我的帳號</h3><p className="subtitle">更新帳號名稱，或變更您目前的登入密碼。</p>
     <label>帳號名稱<input name="username" defaultValue={account.username} autoComplete="username" required maxLength={64} pattern="\S+"/></label>
     <label>目前密碼<input type="password" name="currentPassword" autoComplete="current-password" required/></label>
     <label>新密碼（留白保留原密碼）<input type="password" name="password" autoComplete="new-password" minLength={8} maxLength={1024} placeholder="至少 8 個字元"/></label>
@@ -46,7 +46,7 @@ export function TeacherAccounts({account,onUpdate,busy,run}:Props){
    </form>
    {account.is_admin&&<div>
     <form className="card" onSubmit={e=>{e.preventDefault();saveAccount(e.currentTarget,'add');}}>
-     <h3>新增老師</h3>
+     <h3>新增老師</h3><p className="subtitle">建立其他教師的後台管理帳號。</p>
      <label>新老師帳號<input name="username" autoComplete="off" required maxLength={64} pattern="\S+"/></label>
      <label>初始密碼<input type="password" name="password" autoComplete="new-password" required minLength={8} maxLength={1024} placeholder="至少 8 個字元"/></label>
      <button disabled={busy}>新增老師帳號</button>

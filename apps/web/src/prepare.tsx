@@ -1,13 +1,13 @@
 import React,{useState,useEffect} from 'react';
 import { api } from './api';
 import { GoogleImport } from './google-import';
-import { StudentInvite } from './entry';
-import {GroupImport} from './group-import';
 import type { Actions } from './main';
 import { orderedQuestions,renumberQuestions } from './preparation-input';
 export function Preparation({who,state,busy,run,refresh,googleReturn,openGroups}:Actions&{openGroups:()=>void;who:any;state:any;refresh:()=>Promise<void>;googleReturn:string|null}){
  const [doc,setDoc]=useState<any>(null),[questions,setQuestions]=useState<any[]>([]),[codes,setCodes]=useState<{name:string;code:string;teamId?:string;collapsed?:boolean}[]>([]);
  const base='/sessions/'+who.session_id;
+ const [studentCount,setStudentCount]=useState<number|null>(null);
+ useEffect(()=>{let active=true;void api(base+'/groups').then(groups=>{if(active)setStudentCount(groups.reduce((sum:number,g:any)=>sum+g.members.length,0));}).catch(()=>{if(active)setStudentCount(null);});return()=>{active=false;};},[base,state.viewVersion]);
  const [xlsx,setXlsx]=useState<File|null>(null),[tabs,setTabs]=useState<string[]>([]),[ranges,setRanges]=useState<Record<string,string>>({}),[included,setIncluded]=useState<string[]>([]);
  const [saveError,setSaveError]=useState(''),[saved,setSaved]=useState(''),[cooldown,setCooldown]=useState(state.cooldownSeconds??5);
  function dirty(){setSaveError('');setSaved('');setDoc((d:any)=>d?{...d,confirmed:false}:d);}
@@ -37,18 +37,18 @@ export function Preparation({who,state,busy,run,refresh,googleReturn,openGroups}
  return <><section className="grid two"><div className="card"><h3>1 · 匯入學習單</h3><p>TXT、Markdown 或 XLSX，最多 10 MiB、200 個填空。</p><label>選擇學習單<input type="file" accept=".txt,.md,.xlsx" disabled={busy} onChange={e=>{const file=e.target.files?.[0];if(file)void run(()=>upload(file));}}/></label>
  {xlsx&&<fieldset><legend>選擇工作表與範圍</legend>{tabs.map(name=><div key={name}><label className="check"><input type="checkbox" checked={included.includes(name)} onChange={e=>setIncluded(e.target.checked?[...included,name]:included.filter(n=>n!==name))}/>{name}</label><label>{name} 的範圍（留空使用整張）<input value={ranges[name]??''} placeholder="A1:H20" onChange={e=>setRanges({...ranges,[name]:e.target.value.toUpperCase()})}/></label></div>)}<button disabled={busy||!included.length} onClick={()=>void run(importSelected)}>匯入選定工作表</button></fieldset>}
  <GoogleImport busy={busy} run={run} googleReturn={googleReturn} onImported={async()=>{await reload();await refresh();}}/>
- </div><div className="card"><h3>2 · 建立組別</h3><button className="secondary" onClick={openGroups}>開啟分組管理</button><form onSubmit={e=>{e.preventDefault();const form=e.currentTarget,name=String(new FormData(form).get('name'));void run(async()=>{const value=await api(base+'/teams',{name});setCodes(c=>[...c,{name,code:value.code,teamId:value.teamId}]);form.reset();await refresh();});}}><label>組別名稱<input name="name" required maxLength={80}/></label><button disabled={busy}>新增組別</button></form><GroupImport session={who.session_id} busy={busy} run={run} onImported={refresh}/>{!state.teams.length&&<p>尚未建立組別</p>}
+ </div><div className="card preparation-groups"><h3>2 · 分組與名單</h3><p className="group-summary">目前已建立 <strong>{state.teams.length}</strong> 個組別{studentCount!==null&&<>，共 <strong>{studentCount}</strong> 位學生</>}</p><p className="subtitle">新增組別、匯入名單與分享組碼，統一在分組管理完成。</p><button className="secondary" onClick={openGroups}>管理分組與名單</button>
  <button className="secondary" disabled={busy} onClick={()=>void run(async()=>{const value=await api(base+'/projector',{});setCodes(c=>[...c,{name:'投影',code:value.code}]);})}>產生投影加入碼</button>
- {[...[...state.teams].sort((a,b)=>a.name.localeCompare(b.name,'zh-TW',{numeric:true})||a.id.localeCompare(b.id)).map(team=>codes.find(c=>c.teamId===team.id)??{name:team.name,teamId:team.id,code:'',collapsed:true}),...codes.filter(c=>!c.teamId)].map(c=><div className="notice" key={c.teamId??c.code}>
+ {codes.filter(c=>!c.teamId).map(c=><div className="notice" key={c.teamId??c.code}>
  <strong>{c.name} 加入碼</strong>
   <button type="button" className="secondary" aria-expanded={!c.collapsed} disabled={busy} onClick={()=>{
-   if(!c.code){void run(async()=>{const {code}=await api(base+'/teams/'+c.teamId+'/code',{reuse:true});setCodes(current=>[...current,{name:c.name,teamId:c.teamId,code}]);});return;}
    setCodes(current=>current.map(item=>item.code===c.code?{...item,collapsed:!item.collapsed}:item));
   }}>{c.collapsed?'顯示加入碼':'收起加入碼'}</button>
-  {!c.collapsed&&<><code>{c.code}</code>{c.teamId&&<StudentInvite code={c.code}/>}
+  {!c.collapsed&&<><code>{c.code}</code>
    <button className="secondary" disabled={busy} onClick={()=>void run(async()=>{await api(base+'/codes/revoke',{code:c.code});setCodes(v=>v.filter(x=>x.code!==c.code));})}>撤銷此加入碼</button>
   </>}
  </div>)}</div></section>
+ <div className="activation-bar"><div><strong>準備好開始上課了嗎？</strong><p>完成學習單預覽確認後，進入開題畫面。</p></div><button disabled={busy||!doc?.confirmed} onClick={()=>void run(async()=>{await api(base+'/activate',{});await refresh();})}>進入開題</button></div>
  {doc&&<section className="card"><h3>3 · 確認題組與答案位置</h3><p>{doc.name} · {questions.length} 小題 · {doc.confirmed?'已確認':'尚未確認'}</p><p id="numbering-help">同題組填相同數字，必須連續。各題組的小題自動從 1 編號，刪除後重新連號。公式位置不可回填；沒有標準答案的格子由老師核對。</p>{questions.map((q,index)=><div className="question-edit" key={q.id}>
  <button type="button" className="secondary" disabled={busy} aria-label={'移除第 '+(index+1)+' 筆題目'} onClick={()=>{setQuestions(v=>renumberQuestions(v.filter(item=>item.id!==q.id)));dirty();}}>移除此填空</button>
  <label htmlFor={"question-text-"+q.id}>第 {index+1} 筆題目</label>
@@ -60,7 +60,7 @@ export function Preparation({who,state,busy,run,refresh,googleReturn,openGroups}
  }}>手動新增填空</button>
  <form onSubmit={e=>{e.preventDefault();const confirm=(e.nativeEvent as SubmitEvent).submitter?.getAttribute('value')!=='draft';void run(()=>save(confirm));}}><label>得標組下一題冷卻秒數<input name="cooldown" type="number" required min={5} max={10} value={cooldown} onChange={e=>{setCooldown(Number(e.target.value));dirty();}}/></label>
  {saveError&&<p className="error" role="alert">{saveError}</p>}<p aria-live="polite">{saved}</p>
- <button type="submit" value="draft" className="secondary" disabled={busy}>儲存設定</button><button type="submit" value="confirm" disabled={busy||!questions.length}>儲存設定並確認預覽</button></form><button disabled={busy||!doc.confirmed} onClick={()=>void run(async()=>{await api(base+'/activate',{});await refresh();})}>啟用活動，進入控制台</button></section>}</>;
+ <button type="submit" value="draft" className="secondary" disabled={busy}>儲存設定</button><button type="submit" value="confirm" disabled={busy||!questions.length}>儲存設定並確認預覽</button></form></section>}</>;
 }
 function LocatorEditor({locator,update}:{locator:any;update:(v:any)=>void}){
  const partial=locator.partial??(locator.start!==undefined||locator.end!==undefined);

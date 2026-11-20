@@ -1,5 +1,6 @@
 import React,{useState,useEffect,useRef} from 'react';
 import { api } from './api';
+import {WaitingCard} from './ui';
 import { QuestionText,type ClassroomQuestion } from './question-text';
 import type { Actions } from './main';
 export function Review({state,busy,command,run}:Actions&{state:any;command:(a:string,e?:any)=>Promise<void>}){
@@ -35,8 +36,8 @@ export function Student({who,state,online,run,busy,refresh}:Actions&{who:any;sta
   }catch{setUnknown(null);}
  },[storage]);
  useEffect(()=>{if(state.submission){localStorage.removeItem(storage);setUnknown(null);}},[state.submission?.id]);
- if(!round)return <div className="card">等待老師準備題目。</div>;
- if(round.status==='PREPARED')return <p className="card">等待老師開放本題組。</p>;
+ if(!round)return <WaitingCard/>;
+ if(round.status==='PREPARED')return <WaitingCard/>;
  const questions:ClassroomQuestion[]=round.questions;
  const cooldown=Math.max(0,Math.ceil((round.eligibleAt-now-offset.current)/1000));
  async function send(body:any){const request={...body,expectedTeamId:body.expectedTeamId??who.team_id};localStorage.setItem(storage,JSON.stringify(request));setUnknown(request);try{await api('/sessions/'+who.session_id+'/commands',request);localStorage.removeItem(storage);setUnknown(null);await refresh();}catch(e){if((e as any).code){localStorage.removeItem(storage);setUnknown(null);}throw e;}}

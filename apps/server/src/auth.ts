@@ -13,6 +13,7 @@ import { requireTeacherLogin, teacherCookie, teacherLoginHash, teacherLoginRoute
 import { transaction } from './db.js';
 import { hostedRooms,groupManagement,issueCode,lockHostedRoom } from './classroom/management.js';
 import { publishState } from './classroom/realtime.js';
+import { rosterImport } from './classroom/roster-import.js';
 export { transaction } from './db.js';
 export const hash = (value:string) => createHash('sha256').update(value).digest('hex');
 const secret = () => randomBytes(32).toString('base64url');
@@ -116,7 +117,9 @@ export function authRouter(pool:pg.Pool, onRevoke:(credentialId:string)=>void=()
      (await c.query('SELECT 1 FROM members WHERE id=$1 AND name=$2 AND removed_at IS NULL',[previous.member_id,name])).rowCount){
      member=previous.member_id;
     }else{
-     member=id();await c.query('INSERT INTO members(id,session_id,team_id,name) VALUES($1,$2,$3,$4)',[member,access.session_id,access.team_id,name]);
+     const listed=(await c.query('SELECT id FROM members WHERE session_id=$1 AND team_id=$2 AND name=$3 AND roster_imported AND removed_at IS NULL ORDER BY id LIMIT 1',[access.session_id,access.team_id,name])).rows[0];
+     if(listed)member=listed.id;
+     else {member=id();await c.query('INSERT INTO members(id,session_id,team_id,name) VALUES($1,$2,$3,$4)',[member,access.session_id,access.team_id,name]);}
     }
     await publishState(c,access.session_id,['teacher']);
    }
@@ -134,6 +137,7 @@ export function authRouter(pool:pg.Pool, onRevoke:(credentialId:string)=>void=()
  if(engine)router.use(classroomRouter(engine));
  router.get('/me',(req,res)=> {const {csrf_hash,...who}=res.locals.identity as Identity;res.json(who);});
  router.use(groupManagement(pool));
+ router.use(rosterImport(pool));
  router.post('/sessions/:sessionId/projector',async(req,res)=>{
   const sessionId=z.uuid().parse(req.params.sessionId);teacher(res,sessionId);
   const code=await issueCode(pool,sessionId,'projector');

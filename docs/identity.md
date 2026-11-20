@@ -1,5 +1,9 @@
 # 教室身分與加入
 
+Excel 分組名單：GET `/api/sessions/:sessionId/teams/template` 下載範本；POST `/api/sessions/:sessionId/teams/imports` 使用 multipart，傳入 `file` 與 `mode=preview` 取得分組預覽及 `previewHash`，再傳相同檔案、`mode=commit` 和 `previewHash` 確認匯入。兩者僅限主持老師，POST 仍驗證 Origin 與 CSRF。名單只新增與合併，不覆蓋現有分組；確認前若名單改變，回傳 `ROSTER_CHANGED` 要求重新預覽。格式錯誤、已刪除的同名組別或已完成活動會拒絕匯入，整批寫入採單一交易。
+
+匯入的成員以 `members.roster_imported` 標記。學生以有效組別加入碼與完整姓名加入時，若同組有符合的匯入成員且未被移除，沿用該成員 ID，可跨分頁／裝置重新加入而不重複列名。此機制仍以組碼作為加入憑證，姓名並非個人密碼；同組同名學生需由老師以座號等方式區分。
+
 首頁 `/` 讓使用者選擇身分，老師、學生及投影頁分別使用 `/teacher`、`/student` 與 `/projector`。老師先以 `POST /api/teacher/login` 傳入 `username` 與 `password`，由伺服器核對 PostgreSQL 帳號及加鹽的 scrypt 密碼雜湊。登入有效 12 小時，回首頁時透過 `POST /api/teacher/logout` 登出。同一瀏覽器可在不同分頁主持及作答。
 
 執行 migration 時，若尚無老師帳號，會以 `TEACHER_USERNAME`（預設 `teacher`）和 `TEACHER_PASSWORD` 建立管理員。老師可在「帳號設定」驗證目前密碼，更改自己的名稱或密碼。管理員可新增老師，也能更名或重設其他老師的密碼。重設密碼後，該老師的其他登入會失效。

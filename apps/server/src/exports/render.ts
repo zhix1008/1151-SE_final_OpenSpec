@@ -2,7 +2,7 @@ import ExcelJS from 'exceljs';
 import type { Locator } from '../imports/parse.js';
 import {xlsxPromptTargets} from '../imports/prompt-targets.js';
 export interface FinalValue {question_id:string;answer:string;source:string;locator:Locator;prompt?:string;}
-export const sources:Record<string,string>={student:'學生答案',teacher_correction:'教師補正',teacher_no_winner:'教師提供答案（無組別答對）'};
+export const sources:Record<string,string>={student:'學生答案',teacher_correction:'教師補正',teacher_no_winner:'教師提供答案（無組別答對）',unanswered:'未補答（無組別答對）'};
 export function csv(headers:string[],rows:Record<string,unknown>[]){
  const cell=(value:unknown)=>{let text=value==null?'':String(value);if(/^'|^[\s]*[=+\-@]|^[\t\r\n]/u.test(text))text="'"+text;return '"'+text.replaceAll('"','""')+'"';};
  return Buffer.from('\uFEFF'+[headers.map(cell).join(','),...rows.map(row=>headers.map(k=>cell(row[k])).join(','))].join('\r\n')+'\r\n','utf8');
@@ -17,7 +17,7 @@ function markdown(value:string){return value.split('\n').map(line=>'**'+line.rep
 export async function renderNotes(doc:{format:string;original:Buffer;source?:any},answers:FinalValue[],partial:boolean){
  if(doc.format==='txt'||doc.format==='md'){
   const text=new TextDecoder('utf-8').decode(doc.original);
-  return {output:Buffer.from((partial?'〔部分結果：尚未定案的填空保留原狀〕\n\n':'')+replaceRanges(text,answers,a=>(doc.format==='md'?markdown(a.answer.trim()):a.answer.trim())+'〔'+sources[a.source]+'〕')),extension:doc.format,contentType:'text/plain; charset=utf-8'};
+  return {output:Buffer.from((partial?'〔部分結果：尚未定案的填空保留原狀〕\n\n':'')+replaceRanges(text,answers,a=>(a.source==='unanswered'?'___':doc.format==='md'?markdown(a.answer.trim()):a.answer.trim())+'〔'+sources[a.source]+'〕')),extension:doc.format,contentType:'text/plain; charset=utf-8'};
  }
  const workbook=new ExcelJS.Workbook();await workbook.xlsx.load(doc.original as any);
  const prompts=xlsxPromptTargets(workbook,answers,doc.source);

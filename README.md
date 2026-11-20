@@ -107,3 +107,5 @@ Google Sheets 的真實授權驗收需要教師自己的 Google OAuth 專案與�
 
 重現負載數值可執行 `npm run test:integration -- tests/integration/classroom.test.ts -t 五十位 --reporter=verbose --silent=false`。若要再做真實 Google 驗收，先用獨立測試教室匯入原生試算表並取得寫入授權，執行 `node --env-file=.env --import tsx scripts/verify-google.mjs <教室ID> <試算表ID>`。腳本只在標為「驗收副本（測試答案）」的文件寫入測試內容，使用已匯入原稿快照，不變更學生作答。驗收後從老師頁面撤銷 Google 授權。
 
+
+無組別答對（含無人作答）時，老師可按「留白定案（不補答）」，略過標準答案與已儲存補答，將本題組答案保留空白並標示「未補答」。仍須先核對所有待判定作答；有得標組時維持原補正規則。一般「確認定案」仍優先採教師補答、其次標準答案，兩者皆無且無得標組時可直接留白。留白不加分，匯出保留空答案及來源註記（CSV source 為 unanswered；文字學習單保留底線）。更新後執行 `npm run db:migrate` 套用 013_unanswered_results.sql。

@@ -69,6 +69,7 @@ export function matchesWritten(snapshot:Snapshot,targets:TargetCells){
   const sheet=snapshot.sheets?.find(s=>s.properties?.sheetId===t.start.sheetId);
   if(!sheet)return false;
   const actual=cellAt(sheet,t.start.rowIndex,t.start.columnIndex);
+  const actualText=actual.userEnteredValue?.stringValue??(Object.keys(actual.userEnteredValue??{}).length===0?'':null);
   if(t.kind==='prompt')return (actual.userEnteredValue?.stringValue??'')===t.cell.userEnteredValue?.stringValue && (actual.note??'')===(t.cell.note??'') && actual.userEnteredFormat?.wrapStrategy==='WRAP';
   const color=actual.userEnteredFormat?.backgroundColorStyle?.rgbColor;
   const expected=t.cell.userEnteredFormat?.backgroundColorStyle?.rgbColor;
@@ -76,7 +77,7 @@ export function matchesWritten(snapshot:Snapshot,targets:TargetCells){
   const highlighted=color&&expected&&(['red','green','blue'] as const).every(
    channel=>Math.abs((color[channel]??0)-(expected[channel]??0))<=1/255+1e-7
   );
-  return actual.userEnteredValue?.stringValue===t.cell.userEnteredValue?.stringValue && actual.note===t.cell.note && actual.userEnteredFormat?.textFormat?.bold===true && Boolean(highlighted);
+  return actualText===(t.cell.userEnteredValue?.stringValue??'') && actual.note===t.cell.note && actual.userEnteredFormat?.textFormat?.bold===true && Boolean(highlighted);
  });
 }
 // Only a newly created, app-owned spreadsheet is initialized this way. Replace its default tab atomically.

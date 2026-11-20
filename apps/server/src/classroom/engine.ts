@@ -8,7 +8,7 @@ import { hash,transaction,type Identity } from '../auth.js';
 import { publishState } from './realtime.js';
 import { candidate,normalized,validAnswer,verdict } from './judging.js';
 
-const commandSchema=z.object({requestId:z.uuid(),expectedVersion:z.number().int().nonnegative().optional(),expectedTeamId:z.uuid().optional(),action:z.enum(['open','close','submit','verdict','qualification','supplement','finalize','recover']),roundId:z.uuid(),answers:z.record(z.string(),z.string()).optional(),submissionId:z.uuid().optional(),questionId:z.uuid().optional(),verdict:z.enum(['CORRECT','INCORRECT']).optional(),disqualified:z.boolean().optional(),reason:z.string().trim().min(1).max(500).optional(),recovery:z.enum(['review','restart']).optional()});
+const commandSchema=z.object({requestId:z.uuid(),expectedVersion:z.number().int().nonnegative().optional(),expectedTeamId:z.uuid().optional(),action:z.enum(['open','close','submit','verdict','qualification','supplement','finalize','recover']),roundId:z.uuid(),leaveBlank:z.boolean().optional(),answers:z.record(z.string(),z.string()).optional(),submissionId:z.uuid().optional(),questionId:z.uuid().optional(),verdict:z.enum(['CORRECT','INCORRECT']).optional(),disqualified:z.boolean().optional(),reason:z.string().trim().min(1).max(500).optional(),recovery:z.enum(['review','restart']).optional()});
 type Command=z.infer<typeof commandSchema>;
 const canonical=(v:any):string=>v&&typeof v==='object'?Array.isArray(v)?'['+v.map(canonical).join(',')+']':'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canonical(v[k])).join(',')+'}':JSON.stringify(v);
 export interface Receipt {time:number;sequence:bigint;}
@@ -123,12 +123,14 @@ export class ClassroomEngine {
   }else if(cmd.action==='finalize'){
    const submissions=await this.submissions(c,round.id),selected=candidate(submissions);
    ensure(!selected.pending,'REVIEW_INCOMPLETE','尚有作答待老師核對');
+   ensure(!cmd.leaveBlank||!selected.winner,'BLANK_NOT_ALLOWED','有組別答對時不可整組留白定案');
    const questions=(await c.query('SELECT q.id,k.primary_answer,t.answer AS supplement FROM questions q LEFT JOIN answer_keys k ON k.question_id=q.id LEFT JOIN teacher_answers t ON t.question_id=q.id AND t.round_id=$2 WHERE q.group_id=$1 ORDER BY q.ordinal',[round.group_id,round.id])).rows;
    for(const q of questions){
     const answer=selected.winner?.answers.find((a:any)=>a.question_id===q.id) as any;
-    const student=answer?.final_verdict==='CORRECT';const value=student?answer.normalized_answer:q.supplement??q.primary_answer;
-    ensure(typeof value==='string'&&value.trim(),'FINAL_ANSWER_MISSING','請補齊教師答案再定案');
-    await c.query('INSERT INTO final_answers VALUES($1,$2,$3,$4,$5,$6)',[round.id,q.id,round.group_id,who.session_id,value.trim(),student?'student':selected.winner?'teacher_correction':'teacher_no_winner']);
+    const student=answer?.final_verdict==='CORRECT';
+    const value=cmd.leaveBlank?'':student?answer.normalized_answer:q.supplement??q.primary_answer??'';
+    ensure(!selected.winner||(typeof value==='string'&&value.trim()),'FINAL_ANSWER_MISSING','請補齊教師答案再定案');
+    await c.query('INSERT INTO final_answers VALUES($1,$2,$3,$4,$5,$6)',[round.id,q.id,round.group_id,who.session_id,value.trim(),!value.trim()?'unanswered':student?'student':selected.winner?'teacher_correction':'teacher_no_winner']);
    }
    await c.query('INSERT INTO round_results(round_id,session_id,winner_submission_id,correct_count) VALUES($1,$2,$3,$4)',[round.id,who.session_id,selected.winner?.id??null,selected.threshold]);
    await c.query("UPDATE rounds SET status='FINALIZED',version=version+1 WHERE id=$1",[round.id]);

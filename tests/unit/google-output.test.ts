@@ -33,3 +33,12 @@ it('寫後驗證接受 Google 色階取整，但拒絕錯色及缺少註記',()=
  delete cell.note;
  expect(matchesWritten(snapshot,targets)).toBe(false);
 });
+it('Google 留白寫入包含註記，寫後核對接受省略的空儲存格值',()=>{
+ const properties={sheetId:0,title:'學習單'};
+ const targets=answerCells({sheets:[{properties}]},[{question_id:'1',answer:'',source:'unanswered',locator:{kind:'cell',sheet:'學習單',address:'A1'}}]);
+ expect(targets[0].cell.userEnteredValue).toEqual({stringValue:''});expect(targets[0].cell.note).toContain('未補答');
+ const cell=structuredClone(targets[0].cell);delete cell.userEnteredValue;
+ expect(matchesWritten({sheets:[{properties,data:[{rowData:[{values:[cell]}]}]}]},targets)).toBe(true);
+ cell.userEnteredValue={numberValue:0};
+ expect(matchesWritten({sheets:[{properties,data:[{rowData:[{values:[cell]}]}]}]},targets)).toBe(false);
+});

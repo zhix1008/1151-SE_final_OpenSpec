@@ -34,5 +34,10 @@ test('題組自動編號、開題前返回準備，刪題後學生從第一題�
   for(let i=1;i<=3;i++)await expect(student.getByRole('textbox',{name:'小題 '+i,exact:true})).toHaveAccessibleDescription('原題文 '+(i+2));
   await expect(student.getByRole('textbox',{name:'小題 4',exact:true})).toHaveCount(0);
   await page.getByRole('button',{name:'結束搶答，開始審核'}).click();await expect(page.getByRole('button',{name:'返回準備頁'})).toHaveCount(0);
+  await page.getByRole('button',{name:'留白定案（不補答）'}).click();
+  await expect(page.getByText('未補答（無組別答對）',{exact:true})).toHaveCount(3);
+  await expect(student.getByText('（留白）',{exact:true})).toHaveCount(3);
+  await expect(student.getByRole('region',{name:'組別排名'})).toContainText('答對 0 小題');
+  await page.reload();await expect(page.getByText('（留白）',{exact:true})).toHaveCount(3);
  }finally{await studentContext.close();}
 });

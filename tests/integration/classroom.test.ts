@@ -37,6 +37,35 @@ async function classroom(groupCount=2,teamCount=3,teamSize=2){
  const submit=(team:number,member:number,roundId:string,answers:any,requestId=randomUUID())=>teams[team].members[member].agent.post(base+'/commands').set('Origin',origin).set('X-CSRF-Token',teams[team].members[member].csrf).send({action:'submit',requestId,roundId,answers});
  return {db,app,host,h,base,post,questions,teams,state,command,submit};
 }
+it('無人答對可略過標準答案與補答留白定案，無標準答案也可直接定案',async()=>{
+ const f=await classroom(2,1,1);
+ try{
+  await f.command('open');let state=await f.state();
+  await f.submit(0,0,state.round.id,Object.fromEntries(state.round.questions.map((q:any)=>[q.id,'wrong'])));
+  await f.command('close');
+  await f.command('supplement',{answers:{[state.round.questions[0].id]:'教師答案'}});
+  const before=await f.state(),body={action:'finalize',leaveBlank:true,requestId:randomUUID(),roundId:before.round.id,expectedVersion:before.version};
+  await f.post('/commands',body).expect(200);await f.post('/commands',body).expect(200);
+  state=await f.state();expect(state.results).toHaveLength(3);
+  expect(state.results.every((r:any)=>r.answer===''&&r.source==='unanswered'&&!r.winning_team)).toBe(true);
+  expect(state.leaderboard[0].correctCount).toBe(0);
+  const student=(await f.teams[0].members[0].agent.get(f.base+'/state')).body;
+  expect(student.results).toEqual(state.results);
+  const exported=await f.post('/exports',{requestId:randomUUID(),format:'final-answers'});
+  const output=await f.host.get('/api/exports/'+exported.body.id);
+  expect(output.text??output.body.toString()).toContain('"","unanswered"');
+  await f.db.pool.query('DELETE FROM answer_keys WHERE question_id IN (SELECT id FROM questions WHERE session_id=$1)',[f.h.sessionId]);
+  await f.command('open');state=await f.state();
+  await f.submit(0,0,state.round.id,Object.fromEntries(state.round.questions.map((q:any)=>[q.id,'wrong'])));
+  await f.command('close');
+  expect((await f.command('finalize',{leaveBlank:true})).body.code).toBe('REVIEW_INCOMPLETE');
+  state=await f.state();
+  for(const q of state.round.questions)await f.command('verdict',{submissionId:state.submissions[0].id,questionId:q.id,verdict:'INCORRECT'});
+  expect((await f.command('finalize')).status).toBe(200);
+  state=await f.state();expect(state.status).toBe('COMPLETED');expect(state.results).toHaveLength(6);
+  expect(state.results.every((r:any)=>r.answer===''&&r.source==='unanswered')).toBe(true);
+ }finally{await f.db.close();}
+});
 it('排名只累計定案後各組答對小題，同分並列，補答、取消資格與作廢不加分',async()=>{
  const f=await classroom(2,3,1);
  try{
@@ -198,6 +227,7 @@ it('冷卻 4999/5000、同時戳序號、人工核對與補答、資格恢復及
   expect((await f.state()).candidate.winner).toBeNull();
   await f.command('qualification',{submissionId,disqualified:false,reason:'恢復'});
   expect((await f.command('finalize')).body.code).toBe('FINAL_ANSWER_MISSING');
+  expect((await f.command('finalize',{leaveBlank:true})).body.code).toBe('BLANK_NOT_ALLOWED');
   expect((await f.db.pool.query('SELECT * FROM final_answers')).rowCount).toBe(0);
   await f.command('supplement',{answers:{[ids[1]]:'老師二',[ids[2]]:'老師三'}});await f.command('finalize');await f.command('open');
   state=await f.state();roundId=state.round.id;ids=state.round.questions.map((q:any)=>q.id);

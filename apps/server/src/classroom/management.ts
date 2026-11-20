@@ -6,7 +6,7 @@ import { teacher } from '../auth.js';
 import { transaction } from '../db.js';
 import { ensure } from '../errors.js';
 import { requireTeacherLogin,teacherCookie } from '../teacher-login.js';
-import { publishState } from './realtime.js';
+import { publishState,publishTeamList } from './realtime.js';
 
 function shortCode(id:string){
  const value=createHash('sha256').update(id).digest().readUIntBE(0,6);
@@ -77,7 +77,7 @@ export function groupManagement(pool:pg.Pool){
   const code=await transaction(pool,async db=>{
    await db.query('SELECT id FROM sessions WHERE id=$1 FOR UPDATE',[session]);
    await db.query('INSERT INTO teams(id,session_id,name) VALUES($1,$2,$3)',[teamId,session,name]);
-   await publishState(db,session,['teacher','projector']);
+   await publishTeamList(db,session);
    return issueCode(db,session,'student',teamId);
   });
   res.status(201).json({teamId,name,code});
@@ -123,7 +123,7 @@ export function groupManagement(pool:pg.Pool){
    await db.query('UPDATE teams SET retired_at=now() WHERE id=$1',[team]);
    await db.query('UPDATE access_codes SET revoked_at=now() WHERE team_id=$1 AND revoked_at IS NULL',[team]);
    await db.query('UPDATE credentials SET revoked_at=now() WHERE team_id=$1 AND revoked_at IS NULL',[team]);
-   await publishState(db,session,['teacher','projector']);
+   await publishTeamList(db,session);
   });
   res.json({deleted:true});
  });

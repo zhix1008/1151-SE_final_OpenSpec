@@ -30,6 +30,7 @@ test('題組自動編號、開題前返回準備，刪題後學生從第一題�
   await page.getByRole('button',{name:'啟用活動，進入控制台'}).click();await page.getByRole('button',{name:'開放搶答'}).click();
   await expect(page.getByRole('button',{name:'返回準備頁'})).toHaveCount(0);
   await expect(student.locator('.round-title h2')).toHaveText('1');
+  await expect(student.getByLabel('作答進度')).toContainText('題組 1／1');await expect(student.getByLabel('作答進度')).toContainText('小題 1–3／3');
   for(let i=1;i<=3;i++)await expect(student.getByRole('textbox',{name:'小題 '+i,exact:true})).toHaveAccessibleDescription('原題文 '+(i+2));
   await expect(student.getByRole('textbox',{name:'小題 4',exact:true})).toHaveCount(0);
   await page.getByRole('button',{name:'結束搶答，開始審核'}).click();await expect(page.getByRole('button',{name:'返回準備頁'})).toHaveCount(0);

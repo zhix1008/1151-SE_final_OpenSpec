@@ -50,3 +50,11 @@ Socket 僅發送 `state.changed`，內含不透明 eventId 與該角色／組別
 斷線時保留本機草稿，不離線排程搶答。重新連線先取快照，若已鎖定改顯示伺服器接受的答案；冷卻依 eligibleAt 與 serverTime 恢復。回應未知的已送出請求可以同 requestId 重試，不能當成新作答。
 
 服務啟動先取得 PostgreSQL 專用 advisory lock；另一實例拒絕啟動。重啟會把 OPEN 轉 INTERRUPTED，已提交資料保留。老師可 recover review 直接續審，或 recover restart 保留作廢紀錄、建立新 attempt，再 open 重計時；冷卻仍來自上一已定案題組。FINALIZED 永不重開。
+
+# 題目進度與組別排名
+
+`GET /api/sessions/:sessionId/state` 的 `progress` 包含 `currentGroup`、`totalGroups`、`questionStart`、`questionEnd`、`totalQuestions`、`completedGroups`。題數依現有題組與小題計算，重試不重複計數。當控制台移至下一個待開題組時，進度顯示該題組；活動完成後保留最後題組與完整進度。
+
+老師與學生的快照另包含 `leaderboard`，每列為 `teamId`、`teamName`、`correctCount`、`rank`、`retired`。分數計算所有 FINALIZED 回合中未取消資格之提交的 CORRECT 小題，包含非得標組，排除教師補答、作廢及尚未定案的作答。名次採競賽排名，同分並列，例如 1、1、3。已刪除但有已定案提交的組別保留歷史分數並標註；未作答的現行組別顯示零分。
+
+定案後沿用 `state.changed` 通知同步排名；新增、匯入或刪除組別也通知現行學生更新名單。排行榜僅包含累計分數，不包含目前回合的提交狀態或其他組答案。學生的本題作答保密規則不變。

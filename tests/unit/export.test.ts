@@ -38,3 +38,15 @@ it('CSV 保留逗號引號換行 Unicode，公式及原單引號可逆保護',()
  const text=csv(['Answer'],[{Answer:' =1+1'},{Answer:"'原文"},{Answer:'甲,"乙"\n丙'}]).toString();
  expect(text).toContain('"\' =1+1"');expect(text).toContain('"\'\'原文"');expect(text).toContain('"甲,""乙""\n丙"');
 });
+it('留白定案匯出保留空答案與未補答註記，不產生空白 Markdown 粗體',async()=>{
+ const original=Buffer.from('甲 ___');
+ const answer:FinalValue={question_id:'1',answer:'',source:'unanswered',locator:{kind:'text',start:2,end:5}};
+ for(const format of ['md','txt']){
+  const result=await renderNotes({format,original},[answer],false);
+  expect(result.output.toString()).toBe('甲 ___〔未補答（無組別答對）〕');
+ }
+ const book=new ExcelJS.Workbook(),sheet=book.addWorksheet('學習單');sheet.getCell('A1').value='___';
+ const result=await renderNotes({format:'xlsx',original:Buffer.from(await book.xlsx.writeBuffer())},[{...answer,locator:{kind:'cell',sheet:'學習單',address:'A1'}}],false);
+ const read=new ExcelJS.Workbook();await read.xlsx.load(result.output as any);
+ expect(read.worksheets[0].getCell('A1').text).toBe('');expect(JSON.stringify(read.worksheets[0].getCell('A1').note)).toContain('未補答');
+});

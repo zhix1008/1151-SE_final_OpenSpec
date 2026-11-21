@@ -6,11 +6,23 @@ test('老師從教室返回主頁，重新整理後可繼續主持原教室',asy
  await page.getByRole('button',{name:'建立教室'}).click();
  await expect(page.getByRole('heading',{name:'導航測試教室'})).toBeVisible();
  const teacher=await (await page.request.get('/api/me')).json();
- await page.getByRole('link',{name:'返回主頁'}).click();
+ const nav=page.locator('header .classroom-links');
+ await expect(nav.locator('button,a')).toHaveText(['教室管理','分組管理','帳號設定','學生端入口 ↗']);
+ await expect(nav.getByRole('button',{name:'帳號設定'}).locator('svg')).toHaveCount(0);
+ const entry=nav.getByRole('link',{name:'學生端入口 ↗'});
+ await expect(entry).toHaveAttribute('target','_blank');await expect(entry).toHaveAttribute('rel','noopener noreferrer');
+ const before=page.url(),popup=page.waitForEvent('popup');await entry.click();const student=await popup;
+ await expect(student).toHaveURL(/\/student$/);await expect(student.getByRole('tab',{name:'我是學生',selected:true})).toBeVisible();
+ await expect(page).toHaveURL(before);await expect(page.getByRole('heading',{name:'導航測試教室'})).toBeVisible();
+ expect((await (await page.request.get('/api/me',{headers:{'X-Quiz-View':'teacher'}})).json()).id).toBe(teacher.id);await student.close();
+ page.once('dialog',dialog=>dialog.dismiss());await page.getByRole('link',{name:'課堂即時搶答',exact:true}).click();
+ await expect(page).toHaveURL(before);
+ page.once('dialog',dialog=>dialog.accept());
+ await page.getByRole('link',{name:'課堂即時搶答',exact:true}).click();
  await expect(page).toHaveURL(/\/$/);
- await expect(page.getByRole('heading',{name:'選擇你的身分'})).toBeVisible();
+ await expect(page.getByRole('tab',{name:'我是學生',selected:true})).toBeVisible();
  await page.reload();
- await page.getByRole('link',{name:/我是老師/}).click();
+ await page.getByRole('tab',{name:'我是老師'}).click();
  await page.getByLabel('老師帳號',{exact:true}).fill('teacher');
  await page.getByLabel('老師密碼').fill('wrong password');
  await page.getByRole('button',{name:'登入老師端'}).click();
@@ -26,19 +38,36 @@ test('手機可顯示首頁並連到真實 API', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await expect(page.getByRole('heading', { name: '課堂即時搶答' })).toBeVisible();
-  await expect(page.getByRole('status')).toHaveText('服務已連線');
+  await expect(page.getByRole('status')).toHaveText('系統已連線');
+  await expect(page.getByRole('tab',{name:'我是老師'})).toBeVisible();
+  await expect(page.getByRole('tab',{name:'我是學生',selected:true})).toBeVisible();
+  await page.getByLabel('組別加入碼').fill('123456');await page.getByLabel('你的名稱').fill('分頁測試');
+  const before=await page.evaluate(()=>performance.timeOrigin);
+  await page.getByRole('tab',{name:'我是老師'}).click();await expect(page.getByRole('heading',{name:'老師登入'})).toBeVisible();await expect(page).toHaveURL(/\/$/);
+  await page.getByLabel('老師帳號',{exact:true}).fill('teacher');
+  await page.getByRole('tab',{name:'我是老師'}).press('ArrowLeft');await expect(page.getByRole('tab',{name:'我是學生',selected:true})).toBeFocused();
+  await expect(page.getByLabel('組別加入碼')).toHaveValue('123456');await expect(page.getByLabel('你的名稱')).toHaveValue('分頁測試');
+  expect(await page.evaluate(()=>performance.timeOrigin)).toBe(before);
+  await page.screenshot({path:'.local/ui-home-mobile.png',fullPage:true});
+  await page.setViewportSize({width:1280,height:900});await page.screenshot({path:'.local/ui-home-desktop.png',fullPage:true});
 });
 test('新裝置直接開啟學生入口可用組碼加入',async({page})=>{
  await page.goto('/student');
  await expect(page.getByRole('heading',{name:'學生加入課堂'})).toBeVisible();
  await expect(page.getByLabel('組別加入碼')).toBeVisible();
  await expect(page.getByLabel('你的名稱')).toBeVisible();
+ const join=page.getByRole('button',{name:'加入課堂'});await expect(join).toBeDisabled();
+ await page.getByLabel('組別加入碼').fill('123456');await expect(join).toBeDisabled();
+ await page.getByLabel('你的名稱').fill('測試學生');await expect(join).toBeEnabled();
+ await page.getByLabel('你的名稱').fill('   ');await expect(join).toBeDisabled();
+ await page.setViewportSize({width:390,height:844});await page.screenshot({path:'.local/ui-join-mobile.png',fullPage:true});
  await expect(page.getByRole('button',{name:'建立教室'})).toHaveCount(0);
  await expect(page).toHaveURL(/\/student$/);
 });
 test('管理員新增老師及重設登入資料，老師可再更改自己的帳密',async({page})=>{
  await enterTeacher(page);
  await page.getByRole('button',{name:'帳號設定'}).click();
+ await page.screenshot({path:'.local/ui-settings-desktop.png',fullPage:true});
  await page.getByLabel('新老師帳號').fill('teacher.lin');
  await page.getByLabel('初始密碼').fill('first-password');
  await page.getByRole('button',{name:'新增老師帳號'}).click();
@@ -48,8 +77,8 @@ test('管理員新增老師及重設登入資料，老師可再更改自己的�
  await page.getByLabel('重設密碼',{exact:false}).fill('updated-password');
  await page.getByRole('button',{name:'儲存老師帳號'}).click();
  await expect(page.getByText('已更新帳號「teacher.chen」')).toBeVisible();
- await page.getByRole('link',{name:'返回主頁'}).click();
- await page.getByRole('link',{name:/我是老師/}).click();
+ await page.getByRole('link',{name:'課堂即時搶答',exact:true}).click();
+ await page.getByRole('tab',{name:'我是老師'}).click();
  await page.getByLabel('老師帳號',{exact:true}).fill('teacher.chen');
  await page.getByLabel('老師密碼').fill('updated-password');
  await page.getByRole('button',{name:'登入老師端'}).click();
@@ -60,10 +89,31 @@ test('管理員新增老師及重設登入資料，老師可再更改自己的�
  await page.getByLabel('新密碼',{exact:false}).fill('my-new-password');
  await page.getByRole('button',{name:'儲存我的帳號'}).click();
  await expect(page.getByText('已更新帳號「chen」')).toBeVisible();
- await page.getByRole('link',{name:'返回主頁'}).click();
- await page.getByRole('link',{name:/我是老師/}).click();
+ await page.getByRole('link',{name:'課堂即時搶答',exact:true}).click();
+ await page.getByRole('tab',{name:'我是老師'}).click();
  await page.getByLabel('老師帳號',{exact:true}).fill('chen');
  await page.getByLabel('老師密碼').fill('my-new-password');
  await page.getByRole('button',{name:'登入老師端'}).click();
  await expect(page.getByRole('heading',{name:'建立教室'})).toBeVisible();
+});
+
+
+test('首頁學生分頁直接加入，保留老師身分與重新整理後的學生路由',async({page})=>{
+ await enterTeacher(page);await page.getByLabel('活動名稱').fill('首頁加入驗收');await page.getByRole('button',{name:'建立教室'}).click();
+ await page.getByRole('button',{name:'管理分組與名單'}).click();await page.getByLabel('組別名稱').fill('首頁組');await page.getByRole('button',{name:'新增組別',exact:true}).click();
+ const code=await page.getByRole('article').filter({has:page.getByRole('heading',{name:'首頁組',exact:true})}).locator('code').innerText();
+ const student=await page.context().newPage();
+ try{
+  await student.goto('/');await expect(student.getByRole('tab',{name:'我是學生',selected:true})).toBeVisible();
+  await student.getByLabel('組別加入碼').fill(code);await student.getByLabel('你的名稱').fill('首頁同學');
+  const joined=student.waitForRequest(r=>r.url().endsWith('/api/join')&&r.method()==='POST');
+  await student.getByLabel('你的名稱').press('Enter');const sent=await joined;
+  expect(sent.headers()['x-quiz-view']).toBe('student');expect(sent.headers()['x-quiz-student-tab']).toBeTruthy();
+  await expect(student).toHaveURL(/\/student$/);await expect(student.getByText('我的組別：首頁組')).toBeVisible();
+  await student.reload();await expect(student.getByText('我的組別：首頁組')).toBeVisible();
+  await student.goBack();await expect(student.getByRole('tab',{name:'我是學生',selected:true})).toBeVisible();
+  await student.goForward();await expect(student.getByText('我的組別：首頁組')).toBeVisible();
+  await page.reload();await expect(page.getByRole('heading',{name:'分組管理',exact:true})).toBeVisible();
+  expect((await (await page.request.get('/api/me',{headers:{'X-Quiz-View':'teacher'}})).json()).role).toBe('teacher');
+ }finally{await student.close();}
 });

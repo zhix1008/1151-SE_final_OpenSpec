@@ -17,7 +17,7 @@ test('老師修改與新增的題目會連同最終答案寫回 XLSX 原欄位',
  await manual.getByLabel('儲存格（合併區左上角）',{exact:true}).fill('C3');await manual.getByLabel('題目儲存格（可留空自動辨識）').fill('B3');
  await page.getByRole('button',{name:'儲存設定並確認預覽'}).click();await expect(page.getByText('設定已儲存，預覽已確認。')).toBeVisible();await page.reload();
  await manual.getByText('回填位置與可接受寫法').click();await expect(manual.getByLabel('題目儲存格（可留空自動辨識）')).toHaveValue('B3');
- await page.getByRole('button',{name:'啟用活動，進入控制台'}).click();
+ await page.getByRole('button',{name:'進入開題'}).click();
  for(let i=0;i<2;i++){
   await page.getByRole('button',{name:'開放搶答'}).click();await page.getByRole('button',{name:'結束搶答，開始審核'}).click();await page.getByRole('button',{name:'確認定案'}).click();
  }
@@ -61,7 +61,7 @@ test('中文 XLSX 檔名正確，手動新增可儲存、排序、確認及刪�
  await save.click();await expect(page.getByText('設定已儲存；確認預覽後即可啟用活動。')).toBeVisible();await page.reload();
  await expect(page.locator('.question-edit')).toHaveCount(0);await expect(confirm).toBeDisabled();
  await page.getByRole('button',{name:'手動新增填空'}).click();await page.getByLabel('第 1 筆題目',{exact:true}).fill('重新新增');await page.getByLabel('儲存格（合併區左上角）').fill('B3');
- await confirm.click();await page.getByRole('button',{name:'啟用活動，進入控制台'}).click();await expect(page.getByRole('button',{name:'開放搶答'})).toBeVisible();
+ await confirm.click();await page.getByRole('button',{name:'進入開題'}).click();await expect(page.getByRole('button',{name:'開放搶答'})).toBeVisible();
 });
 
 test('文字學習單手動填空要求有效區間，儲存後保留題目與答案',async({page})=>{
@@ -135,7 +135,7 @@ test('教師選取 XLSX 工作表與範圍，只能在修正映射後啟用',asy
  await page.getByLabel('課堂 的範圍（留空使用整張）').fill('B2:C3');await page.getByRole('button',{name:'匯入選定工作表'}).click();
  await expect(page.getByText('selection.xlsx · 1 小題 · 尚未確認')).toBeVisible();
  await expect(page.getByRole('textbox',{name:'第 1 筆題目'})).toHaveValue('請填 ___');
- const activate=page.getByRole('button',{name:'啟用活動，進入控制台'});
+ const activate=page.getByRole('button',{name:'進入開題'});
  await expect(activate).toBeDisabled();await page.getByText('回填位置與可接受寫法').click();
  const target=page.getByLabel('儲存格（合併區左上角）');
  await target.fill('A1');await page.getByRole('button',{name:'儲存設定並確認預覽'}).click();await expect(page.getByRole('alert')).toContainText('位置超出匯入範圍');await expect(activate).toBeDisabled();

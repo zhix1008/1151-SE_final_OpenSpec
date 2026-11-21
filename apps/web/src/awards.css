@@ -1,0 +1,175 @@
+.awards-stage {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  margin-block: 1rem 2rem;
+  padding: clamp(1.25rem, 4vw, 3.5rem);
+  color: var(--award-paper);
+  background: var(--award-stage);
+  border-radius: 1.5rem;
+}
+
+/* Two printed track curves frame the podium without covering the names. */
+.awards-stage::before, .awards-stage::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+  width: 21rem;
+  height: 21rem;
+  border: 1px solid var(--award-line);
+  border-radius: 50%;
+  box-shadow: 0 0 0 .6rem var(--award-stage), 0 0 0 calc(.6rem + 1px) var(--award-line),
+    0 0 0 1.2rem var(--award-stage), 0 0 0 calc(1.2rem + 1px) var(--award-line);
+}
+.awards-stage::before { top: -18rem; left: -9rem; }
+.awards-stage::after { right: -15rem; bottom: -15rem; }
+.awards-intro { text-align: center; }
+.awards-summary { color: var(--award-muted); font-weight: 650; }
+.awards-summary span { padding-inline: .55em; }
+.awards-stage h2 {
+  margin: .35rem 0;
+  color: var(--award-paper);
+  font-size: clamp(2.1rem, 5vw, 4rem);
+  font-weight: 850;
+}
+.awards-message { text-align: center; color: var(--award-paper); text-wrap: balance; }
+.awards-stage h2:focus-visible { outline-color: var(--award-gold); }
+.awards-podium {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: clamp(.65rem, 2.5vw, 1.6rem);
+  align-items: end;
+  max-width: 60rem;
+  margin: 2.1rem auto .3rem;
+  padding: 0;
+  list-style: none;
+}
+.awards-podium[data-places="1"] { max-width: 32rem; }
+.awards-podium[data-places="2"] { max-width: 44rem; }
+.award-gold { --medal: var(--award-gold); --rise: 2rem; }
+.award-silver { --medal: var(--award-silver); --rise: 1rem; }
+.award-bronze { --medal: var(--award-bronze); --rise: 0rem; }
+.award-place {
+  min-width: 0;
+  text-align: center;
+  color: var(--award-ink);
+}
+.award-medal {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 3.6rem;
+  height: 3.6rem;
+  margin: 0 auto .9rem;
+  border: .2rem double var(--award-stage);
+  outline: 2px solid var(--medal);
+  border-radius: 50%;
+  background: var(--medal);
+  color: var(--award-ink);
+  font: 800 2rem/1 ui-rounded, system-ui, sans-serif;
+  box-shadow: 0 .28rem 0 color-mix(in srgb, var(--medal) 42%, var(--award-ink));
+}
+.award-place-body {
+  min-width: 0;
+  padding: calc(1.2rem + var(--rise)) 1rem 1.2rem;
+  border-top: .45rem solid var(--medal);
+  border-radius: 1.1rem 1.1rem .5rem .5rem;
+  background: color-mix(in srgb, var(--medal) 24%, var(--award-paper));
+  box-shadow: inset 0 -.3rem 0 color-mix(in srgb, var(--medal) 65%, var(--award-paper));
+}
+.award-place h3 {
+  margin: 0 0 .6rem;
+  color: var(--award-ink);
+  font-size: 1rem;
+}
+.award-teams { list-style: none; margin: 0; padding: 0; }
+.award-team strong {
+  font-size: clamp(1.45rem, 3vw, 2.4rem);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.award-team small { color: var(--award-ink); }
+.award-team + .award-team { margin-top: .4rem; }
+.award-score { margin-top: .55rem; font-variant-numeric: tabular-nums; }
+.award-score b { font-size: 1.35em; }
+.award-cup { display: grid; place-items: end center; height: 3.6rem; margin: 0 auto .9rem; }
+.award-trophy { width: 5.5rem; height: 4.85rem; align-self: end; filter: drop-shadow(0 3px 6px #19133766); }
+.awards-podium[data-spotlight="true"] { max-width: 30rem; }
+.awards-podium[data-spotlight="true"] .award-place { padding-block-start: 0; }
+.award-controls { display: flex; justify-content: center; margin-top: 1rem; }
+.award-controls button {
+  color: var(--award-paper); background: transparent; border: 1px solid var(--award-line); margin: 0;
+  font-size: .875rem; padding: .4rem 1rem; min-height: 44px;
+}
+.award-controls button:hover:not(:disabled) { background: var(--award-line); }
+.award-controls button:focus-visible { outline-color: var(--award-gold); }
+.award-confetti { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; container-type: size; }
+.award-confetti i {
+  position: absolute; top: 55%; width: .38rem; height: .82rem; border-radius: .08rem; opacity: 0;
+  background: var(--award-gold);
+}
+.award-confetti i:nth-child(3n) { background: var(--award-silver); width: .48rem; height: .48rem; }
+.award-confetti i:nth-child(3n + 1) { background: var(--award-bronze); }
+.award-own-result {
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: .2rem .65rem;
+  margin-top: 1.5rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--award-line);
+  text-align: center;
+}
+.award-own-result strong { color: var(--award-gold); overflow-wrap: anywhere; }
+.projector .award-team strong { font-size: clamp(2rem, 4vw, 4rem); }
+.projector .award-score { font-size: clamp(1.15rem, 2vw, 2rem); }
+
+@media (min-width: 681px) {
+  .awards-podium { align-items: stretch; }
+  .award-place { display: flex; flex-direction: column; padding-block-start: calc(2rem - var(--rise)); }
+  .award-place-body { flex: 1; padding-block-start: 1.2rem; }
+  .awards-podium[data-places="3"] .award-silver { order: -1; }
+}
+@media (max-width: 680px) {
+  .awards-podium { grid-template-columns: 1fr; margin-top: 1.4rem; }
+  .award-place {
+    display: grid;
+    grid-template-columns: 3.6rem minmax(0, 1fr);
+    align-items: center;
+    gap: .85rem;
+    text-align: start;
+  }
+  .award-medal { width: 2.7rem; height: 2.7rem; margin: 0 auto; font-size: 1.45rem; }
+  .award-cup { width: 3.6rem; height: auto; margin: 0; }
+  .award-trophy { width: 100%; height: auto; }
+  .award-place-body {
+    padding: .8rem 1rem;
+    border-top: 0;
+    border-inline-start: .35rem solid var(--medal);
+    border-radius: .75rem;
+  }
+  .award-place h3, .award-score { margin: 0; }
+  .award-own-result { display: grid; justify-items: center; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-spotlight="true"] .award-place { animation: award-reveal .5s ease-out backwards; }
+  [data-celebrating="true"] .award-trophy { animation: trophy-arrival .85s cubic-bezier(.2,.9,.25,1.2) both; transform-origin: bottom center; }
+  .award-confetti i { animation: confetti-burst 1.65s var(--delay) both; }
+  @keyframes award-reveal {
+    from { opacity: 0; transform: translateY(.9rem); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes trophy-arrival {
+    from { opacity: 0; transform: translateY(18px) scale(.55) rotate(-12deg); }
+    65% { opacity: 1; transform: translateY(-4px) scale(1.09) rotate(4deg); }
+    to { transform: none; }
+  }
+  @keyframes confetti-burst {
+    0% { opacity: 0; transform: translate(0, 0) rotate(0deg); animation-timing-function: ease-out; }
+    5% { opacity: 1; }
+    43% { opacity: 1; transform: translate(calc(var(--travel) * .7), var(--lift)) rotate(var(--spin)); animation-timing-function: ease-in; }
+    100% { opacity: 0; transform: translate(var(--travel), 32cqh) rotate(calc(var(--spin) * 2)); }
+  }
+}

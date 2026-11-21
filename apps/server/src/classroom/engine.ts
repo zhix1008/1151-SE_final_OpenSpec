@@ -7,6 +7,7 @@ import { ensure,HttpError } from '../errors.js';
 import { hash,transaction,type Identity } from '../auth.js';
 import { publishState } from './realtime.js';
 import { candidate,normalized,validAnswer,verdict } from './judging.js';
+import {createCooldowns} from './cooldown.js';
 
 const commandSchema=z.object({requestId:z.uuid(),expectedVersion:z.number().int().nonnegative().optional(),expectedTeamId:z.uuid().optional(),action:z.enum(['open','close','submit','verdict','qualification','supplement','finalize','recover']),roundId:z.uuid(),leaveBlank:z.boolean().optional(),answers:z.record(z.string(),z.string()).optional(),submissionId:z.uuid().optional(),questionId:z.uuid().optional(),verdict:z.enum(['CORRECT','INCORRECT']).optional(),disqualified:z.boolean().optional(),reason:z.string().trim().min(1).max(500).optional(),recovery:z.enum(['review','restart']).optional()});
 type Command=z.infer<typeof commandSchema>;
@@ -59,8 +60,8 @@ export class ClassroomEngine {
      ensure(session.status==='ACTIVE'&&round.status==='PREPARED','ROUND_NOT_PREPARED','此回合不能開啟');
      const unfinished=await c.query("SELECT 1 FROM rounds r JOIN question_groups g ON g.id=r.group_id WHERE r.session_id=$1 AND r.status NOT IN ('FINALIZED','VOID') AND (g.ordinal<$2 OR r.status IN ('OPEN','REVIEWING','INTERRUPTED'))",[sessionId,round.ordinal]);
      ensure(!unfinished.rowCount,'REVIEW_INCOMPLETE','請先完成前一回合審核');
-     const previous=(await c.query('SELECT s.team_id FROM round_results rr JOIN rounds r ON r.id=rr.round_id JOIN question_groups g ON g.id=r.group_id LEFT JOIN submissions s ON s.id=rr.winner_submission_id WHERE r.session_id=$1 AND g.ordinal=$2',[sessionId,round.ordinal-1])).rows[0];
-     await c.query("UPDATE rounds SET status='OPEN',opened_at=$2,cooldown_team_id=$3,eligible_at=$4,version=version+1 WHERE id=$1",[round.id,receipt.time,previous?.team_id??null,previous?.team_id?receipt.time+session.cooldown_seconds*1000:null]);
+     const cooldowns=await createCooldowns(c,sessionId,round.ordinal,session.cooldown_seconds,session.cooldown_max_seconds,receipt.time);
+     await c.query("UPDATE rounds SET status='OPEN',opened_at=$2,cooldowns=$3::jsonb,version=version+1 WHERE id=$1",[round.id,receipt.time,JSON.stringify(cooldowns)]);
     }else if(command.action==='close'){
      ensure(round.status==='OPEN','ROUND_NOT_OPEN','目前未開放搶答');await c.query("UPDATE rounds SET status='REVIEWING',closed_at=$2,version=version+1 WHERE id=$1",[round.id,receipt.time]);
     }else if(command.action==='recover'){
@@ -87,7 +88,8 @@ export class ClassroomEngine {
   const old=(await c.query('SELECT id FROM submissions WHERE round_id=$1 AND team_id=$2',[round.id,who.team_id])).rows[0];
   if(old)return {accepted:true,alreadySubmitted:true,submissionId:old.id};
   ensure(round.status==='OPEN','ROUND_NOT_OPEN','目前未開放搶答');
-  if(round.cooldown_team_id===who.team_id&&receipt.time<Number(round.eligible_at))throw new HttpError(409,'COOLDOWN_ACTIVE','冷卻尚未結束',{eligibleAt:Number(round.eligible_at)});
+  const eligibleAt=round.cooldowns[who.team_id!]?.eligibleAt??Number(round.opened_at);
+  if(receipt.time<eligibleAt)throw new HttpError(409,'COOLDOWN_ACTIVE','冷卻尚未結束',{eligibleAt});
   const questions=(await c.query('SELECT q.id,k.primary_answer,k.accepted,k.case_sensitive FROM questions q LEFT JOIN answer_keys k ON k.question_id=q.id WHERE q.group_id=$1 ORDER BY q.ordinal',[round.group_id])).rows;
   const answers=cmd.answers??{};
   const invalid=questions.filter(q=>typeof answers[q.id]!=='string'||!validAnswer(answers[q.id],q.primary_answer===null?undefined:q)).map(q=>q.id);
@@ -112,15 +114,20 @@ export class ClassroomEngine {
     before=submission.disqualified;after=cmd.disqualified;await c.query('UPDATE submissions SET disqualified=$2 WHERE id=$1',[submission.id,cmd.disqualified]);
    }
    await c.query('INSERT INTO adjudication_events(id,session_id,actor_id,submission_id,question_id,kind,before_value,after_value,reason) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',[randomUUID(),who.session_id,who.id,submission.id,cmd.action==='verdict'?cmd.questionId:null,cmd.action,JSON.stringify(before),JSON.stringify(after),cmd.reason??null]);
-  }else if(cmd.action==='supplement'){
+  }
+  if(cmd.action==='supplement'||(cmd.action==='finalize'&&!cmd.leaveBlank)){
    for(const [questionId,value] of Object.entries(cmd.answers??{})){
-    ensure(value.trim().length>0&&value.length<=2000,'INVALID_ANSWERS','補答不能為空白',400);
+    ensure(value.length<=2000,'INVALID_ANSWERS','每題補答最多 2000 個字',400);
     ensure((await c.query('SELECT 1 FROM questions WHERE id=$1 AND group_id=$2',[questionId,round.group_id])).rowCount,'INVALID_ANSWERS','題號不屬於本回合',400);
     const old=(await c.query('SELECT answer FROM teacher_answers WHERE round_id=$1 AND question_id=$2',[round.id,questionId])).rows[0]?.answer??null;
-    await c.query('INSERT INTO teacher_answers VALUES($1,$2,$3,$4) ON CONFLICT(round_id,question_id) DO UPDATE SET answer=$4',[round.id,questionId,who.session_id,value.trim()]);
-    await c.query('INSERT INTO adjudication_events(id,session_id,actor_id,question_id,kind,before_value,after_value) VALUES($1,$2,$3,$4,$5,$6,$7)',[randomUUID(),who.session_id,who.id,questionId,'supplement',JSON.stringify(old),JSON.stringify(value.trim())]);
+    const answer=value.trim()||null;
+    if(answer===old)continue;
+    if(answer===null)await c.query('DELETE FROM teacher_answers WHERE round_id=$1 AND question_id=$2',[round.id,questionId]);
+    else await c.query('INSERT INTO teacher_answers VALUES($1,$2,$3,$4) ON CONFLICT(round_id,question_id) DO UPDATE SET answer=$4',[round.id,questionId,who.session_id,answer]);
+    await c.query('INSERT INTO adjudication_events(id,session_id,actor_id,question_id,kind,before_value,after_value) VALUES($1,$2,$3,$4,$5,$6,$7)',[randomUUID(),who.session_id,who.id,questionId,'supplement',JSON.stringify(old),JSON.stringify(answer)]);
    }
-  }else if(cmd.action==='finalize'){
+  }
+  if(cmd.action==='finalize'){
    const submissions=await this.submissions(c,round.id),selected=candidate(submissions);
    ensure(!selected.pending,'REVIEW_INCOMPLETE','尚有作答待老師核對');
    ensure(!cmd.leaveBlank||!selected.winner,'BLANK_NOT_ALLOWED','有組別答對時不可整組留白定案');

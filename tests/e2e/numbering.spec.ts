@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 import ExcelJS from 'exceljs';
-import {enterTeacher} from '../helpers/teacher-page.js';
+import {createRoom, enterTeacher} from '../helpers/teacher-page.js';
 
 test('題組自動編號、開題前返回準備，刪題後學生從第一題開始',async({page,browser})=>{
  test.setTimeout(60000);
@@ -9,7 +9,7 @@ test('題組自動編號、開題前返回準備，刪題後學生從第一題�
   const book=new ExcelJS.Workbook(),sheet=book.addWorksheet('題組');sheet.addRow(['題號','題目','作答']);
   for(let i=1;i<=5;i++)sheet.addRow([i<=3?1:2,'原題文 '+i,'___']);
   sheet.mergeCells('A2:A4');sheet.mergeCells('A5:A6');
-  await enterTeacher(page);await page.getByLabel('活動名稱').fill('重新編號教室');await page.getByRole('button',{name:'建立教室'}).click();
+  await enterTeacher(page);await createRoom(page,'重新編號教室');
   await page.getByLabel('選擇學習單').setInputFiles({name:'題組.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(await book.xlsx.writeBuffer())});
   await page.getByRole('button',{name:'匯入選定工作表'}).click();
   const labels=()=>page.getByLabel('小題標號').evaluateAll(nodes=>nodes.map(n=>(n as HTMLInputElement).value));

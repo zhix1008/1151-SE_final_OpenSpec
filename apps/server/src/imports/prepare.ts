@@ -18,7 +18,8 @@ const interval={start:z.number().int().nonnegative(),end:z.number().int().positi
 const locator=z.union([z.object({kind:z.literal('text'),...interval}),z.object({kind:z.literal('cell'),sheet:z.string().min(1),address:z.string().regex(/^[A-Z]{1,3}[1-9]\d*$/),start:interval.start.optional(),end:interval.end.optional(),promptAddress:z.string().regex(/^[A-Z]{1,3}[1-9]\d*$/).optional()})]);
 const question=z.object({id:z.uuid(),label:z.string().trim().min(1).max(40),prompt:z.string().max(5000).default(''),locator,groupKey:z.string().min(1).max(100)});
 const answerKey=z.object({questionId:z.uuid(),primaryAnswer:z.string().trim().min(1).max(2000).nullable(),accepted:z.array(z.string().trim().min(1).max(2000)).max(30).default([]),caseSensitive:z.boolean().default(false)});
-async function saveKeys(c:pg.PoolClient,sessionId:string,keys:z.infer<typeof answerKey>[],cooldownSeconds:number){
+async function saveKeys(c:pg.PoolClient,sessionId:string,keys:z.infer<typeof answerKey>[],cooldownSeconds:number,cooldownMaxSeconds:number){
+ ensure(cooldownMaxSeconds>=cooldownSeconds,'INVALID_COOLDOWN','冷卻上限不得小於基本秒數',400);
  ensure(new Set(keys.map(k=>k.questionId)).size===keys.length,'INVALID_KEYS','答案設定重複',400);
  for(const k of keys){
   ensure((await c.query('SELECT 1 FROM questions WHERE id=$1 AND session_id=$2',[k.questionId,sessionId])).rowCount,'INVALID_KEYS','題目不屬於本活動',400);
@@ -26,7 +27,7 @@ async function saveKeys(c:pg.PoolClient,sessionId:string,keys:z.infer<typeof ans
   await c.query('DELETE FROM answer_keys WHERE question_id=$1',[k.questionId]);
   if(k.primaryAnswer!==null)await c.query('INSERT INTO answer_keys VALUES($1,$2,$3,$4)',[k.questionId,k.primaryAnswer,JSON.stringify(k.accepted),k.caseSensitive]);
  }
- await c.query('UPDATE sessions SET cooldown_seconds=$2,version=version+1 WHERE id=$1',[sessionId,cooldownSeconds]);
+ await c.query('UPDATE sessions SET cooldown_seconds=$2,cooldown_max_seconds=$3,version=version+1 WHERE id=$1',[sessionId,cooldownSeconds,cooldownMaxSeconds]);
 }
 async function prepared(c:pg.PoolClient,sessionId:string){
  const row=(await c.query('SELECT * FROM sessions WHERE id=$1 FOR UPDATE',[sessionId])).rows[0];
@@ -92,7 +93,7 @@ export function preparationRouter(pool:pg.Pool){
  const router=Router();
  router.put('/sessions/:sessionId/mapping',async(req,res)=>{
   const sessionId=z.uuid().parse(req.params.sessionId);teacher(res,sessionId);
-  const body=z.object({documentId:z.uuid(),questions:z.array(question).max(200),keys:z.array(answerKey).max(200).optional(),cooldownSeconds:z.number().int().min(5).max(10).optional(),confirm:z.boolean().default(false)}).parse(req.body);
+  const body=z.object({documentId:z.uuid(),questions:z.array(question).max(200),keys:z.array(answerKey).max(200).optional(),cooldownSeconds:z.number().int().min(5).max(10).optional(),cooldownMaxSeconds:z.number().int().min(5).max(10).optional(),confirm:z.boolean().default(false)}).parse(req.body);
   await transaction(pool,async c=>{
    const session=await prepared(c,sessionId);const doc=await activeDocument(c,sessionId,body.documentId);
    if(body.questions.length||body.confirm)await validateMapping(doc,body.questions);
@@ -106,7 +107,7 @@ export function preparationRouter(pool:pg.Pool){
     await c.query('INSERT INTO questions VALUES($1,$2,$3,$4,$5,$6,$7)',[q.id,sessionId,group,ordinal,String(ordinal),q.prompt,q.locator]);
     const k=keys.find(k=>k.question_id===q.id);if(k)await c.query('INSERT INTO answer_keys VALUES($1,$2,$3,$4)',[q.id,k.primary_answer,JSON.stringify(k.accepted),k.case_sensitive]);
    }
-   if(body.keys)await saveKeys(c,sessionId,body.keys,body.cooldownSeconds??session.cooldown_seconds);
+   if(body.keys||body.cooldownSeconds!==undefined||body.cooldownMaxSeconds!==undefined)await saveKeys(c,sessionId,body.keys??[],body.cooldownSeconds??session.cooldown_seconds,body.cooldownMaxSeconds??Math.max(session.cooldown_max_seconds,body.cooldownSeconds??session.cooldown_seconds));
    await c.query('UPDATE documents SET confirmed=$2 WHERE id=$1',[doc.id,body.confirm]);await c.query('UPDATE sessions SET version=version+1 WHERE id=$1',[sessionId]);
   });res.json({saved:true,confirmed:body.confirm});
  });
@@ -121,10 +122,10 @@ export function preparationRouter(pool:pg.Pool){
  });
  router.put('/sessions/:sessionId/answer-keys',async(req,res)=>{
   const sessionId=z.uuid().parse(req.params.sessionId);teacher(res,sessionId);
-  const {keys,cooldownSeconds}=z.object({keys:z.array(answerKey).max(200),cooldownSeconds:z.number().int().min(5).max(10).default(5)}).parse(req.body);
+  const {keys,cooldownSeconds,cooldownMaxSeconds}=z.object({keys:z.array(answerKey).max(200),cooldownSeconds:z.number().int().min(5).max(10).optional(),cooldownMaxSeconds:z.number().int().min(5).max(10).optional()}).parse(req.body);
   await transaction(pool,async c=>{
-   await prepared(c,sessionId);
-   await saveKeys(c,sessionId,keys,cooldownSeconds);
+   const session=await prepared(c,sessionId);
+   await saveKeys(c,sessionId,keys,cooldownSeconds??session.cooldown_seconds,cooldownMaxSeconds??Math.max(session.cooldown_max_seconds,cooldownSeconds??session.cooldown_seconds));
   });res.json({saved:true});
  });
  router.post('/sessions/:sessionId/activate',async(req,res)=>{

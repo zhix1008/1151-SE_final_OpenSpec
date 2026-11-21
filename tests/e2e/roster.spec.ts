@@ -1,12 +1,12 @@
 import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 import ExcelJS from 'exceljs';
-import {enterTeacher} from '../helpers/teacher-page.js';
+import {createRoom, enterTeacher} from '../helpers/teacher-page.js';
 test('下載 Excel 分組範本、預覽匯入、管理組碼並讓名單學生加入',async({page,browser})=>{
  test.setTimeout(60000);
  const context=await browser.newContext();
  try{
-  await enterTeacher(page);await page.getByLabel('活動名稱').fill('Excel 名單教室');await page.getByRole('button',{name:'建立教室'}).click();
+  await enterTeacher(page);await createRoom(page,'Excel 名單教室');
   await page.getByRole('button',{name:'管理分組與名單'}).click();
   await page.getByText('Excel 批次匯入分組',{exact:true}).click();
   const download=page.waitForEvent('download');await page.getByRole('link',{name:'下載分組 Excel 範本'}).click();

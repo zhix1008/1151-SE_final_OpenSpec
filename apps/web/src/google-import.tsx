@@ -27,8 +27,8 @@ function DriveFiles({busy, choose}: {busy:boolean; choose:(file:DriveFile)=>void
   return ()=>{active=false;};
  },[search]);
 
- return <fieldset><legend>從 Google Drive 選擇學習單</legend>
-  <form onSubmit={e=>{e.preventDefault();setSearch({query:input.trim()});}}>
+ return <fieldset className="prep-drive-picker"><legend>從 Google Drive 選擇學習單</legend>
+  <form className="prep-drive-input" onSubmit={e=>{e.preventDefault();setSearch({query:input.trim()});}}>
    <label>搜尋試算表名稱<input value={input} maxLength={200} onChange={e=>setInput(e.target.value)}/></label>
    <button className="secondary" disabled={busy}>搜尋</button>
   </form>
@@ -74,7 +74,7 @@ export function GoogleImport({busy,run,googleReturn,onImported}:Actions&{googleR
  }
  const selections=sheets.filter(sheet=>included.includes(sheet.sheetId)).map(({sheetId,title})=>({sheetId,title,range:ranges[sheetId]?.trim()||undefined}));
  const canBrowse=permissions?.read&&permissions.browse;
- return <details open={open} onToggle={e=>setOpen(e.currentTarget.open)}>
+ return <details className="prep-cloud-import" open={open} onToggle={e=>setOpen(e.currentTarget.open)}>
   <summary>從 Google Sheets 匯入</summary>
   {googleReturn==='import-denied'&&<p role="status">這次 Google 授權未完成，可以重新授權。</p>}
   {permissionError&&<p role="alert">{permissionError}</p>}
@@ -84,7 +84,7 @@ export function GoogleImport({busy,run,googleReturn,onImported}:Actions&{googleR
    const result=await api('/google/authorize',{purpose:'import'});window.location.assign(result.url);
   })}>{canBrowse?'重新授權 Google':'授權 Google'}</button>
   {open&&canBrowse&&!file&&<DriveFiles busy={busy} choose={chosen=>void run(()=>selectFile(chosen))}/>}
-  <form onSubmit={e=>{e.preventDefault();void run(async()=>{
+  <form className="prep-drive-input" onSubmit={e=>{e.preventDefault();void run(async()=>{
    const id=spreadsheetId(manual);
    if(!id)throw new Error('請貼上 Google 試算表連結或有效的試算表 ID');
    await selectFile({id,name:id});

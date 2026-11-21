@@ -37,6 +37,25 @@ async function classroom(groupCount=2,teamCount=3,teamSize=2){
  const submit=(team:number,member:number,roundId:string,answers:any,requestId=randomUUID())=>teams[team].members[member].agent.post(base+'/commands').set('Origin',origin).set('X-CSRF-Token',teams[team].members[member].csrf).send({action:'submit',requestId,roundId,answers});
  return {db,app,host,h,base,post,questions,teams,state,command,submit};
 }
+it('補答與定案一起儲存，待核對時回退全部修改，也可清除一格舊補答',async()=>{
+ const f=await classroom(1,1,1);
+ try{
+  await f.db.pool.query('DELETE FROM answer_keys WHERE question_id IN (SELECT id FROM questions WHERE session_id=$1)',[f.h.sessionId]);
+  await f.command('open');
+  const opened=await f.state(),qs=opened.round.questions;
+  await f.submit(0,0,opened.round.id,Object.fromEntries(qs.map((q:any)=>[q.id,'作答'])));
+  await f.command('close');
+  const attempt=await f.command('finalize',{answers:{[qs[0].id]:'待核對的補答'}});
+  expect(attempt.body.code).toBe('REVIEW_INCOMPLETE');
+  const review=await f.state();
+  expect(review.supplements).toEqual([]);
+  for(const q of qs)await f.command('verdict',{submissionId:review.submissions[0].id,questionId:q.id,verdict:'INCORRECT'});
+  await f.command('supplement',{answers:{[qs[0].id]:'第一題舊補答',[qs[1].id]:'保留'}});
+  const final=await f.command('finalize',{answers:{[qs[0].id]:'',[qs[2].id]:' 新補答 '}});
+  expect(final.status).toBe(200);
+  expect((await f.state()).results.map((r:any)=>r.answer)).toEqual(['','保留','新補答']);
+ }finally{await f.db.close();}
+});
 it('無人答對可略過標準答案與補答留白定案，無標準答案也可直接定案',async()=>{
  const f=await classroom(2,1,1);
  try{
@@ -66,10 +85,29 @@ it('無人答對可略過標準答案與補答留白定案，無標準答案也�
   expect(state.results.every((r:any)=>r.answer===''&&r.source==='unanswered')).toBe(true);
  }finally{await f.db.close();}
 });
-it('排名只累計定案後各組答對小題，同分並列，補答、取消資格與作廢不加分',async()=>{
+it('速度獎只給定案後最高答對數的前兩組，每個題組只發一次',async()=>{
+ const f=await classroom(1,4,1);
+ try{
+  await f.command('open');const state=await f.state();
+  for(const [team,correct] of [2,3,3,3].entries()){
+   const submitted=await f.submit(team,0,state.round.id,Object.fromEntries(state.round.questions.map((q:any,i:number)=>[q.id,i<correct?'yes':'no'])));
+   expect(submitted.status).toBe(200);
+  }
+  await f.command('close');expect((await f.state()).leaderboard.every((r:any)=>r.points===0)).toBe(true);
+  await f.command('finalize');
+  expect((await f.state()).leaderboard.map((r:any)=>[r.teamName,r.correctCount,r.lastBonus,r.points,r.rank])).toEqual([
+   ['B',3,2,5,1],['C',3,1,4,2],['D',3,0,3,3],['A',2,0,2,4],
+  ]);
+ }finally{await f.db.close();}
+});
+it('排名累計答對與速度積分，同分並列，補答、取消資格與作廢不加分',async()=>{
  const f=await classroom(2,3,1);
  try{
   const student=async()=>(await f.teams[1].members[0].agent.get(f.base+'/state')).body;
+  const screen=request.agent(f.app);
+  const projectorCode=(await f.post('/projector',{})).body.code;
+  await screen.post('/api/join').set('Origin',origin).send({code:projectorCode});
+  const projected=async()=>(await screen.get(f.base+'/state').expect(200)).body;
   await f.command('open');let state=await f.state();
   expect(state.progress).toEqual({currentGroup:1,totalGroups:2,totalQuestions:6,questionStart:1,questionEnd:3,completedGroups:0});
   const answers=(questions:any[],n:number)=>Object.fromEntries(questions.map((q:any,i:number)=>[q.id,i<n?'yes':'no']));
@@ -81,19 +119,53 @@ it('排名只累計定案後各組答對小題，同分並列，補答、取消�
   expect((await student()).leaderboard.map((r:any)=>r.correctCount)).toEqual([0,0,0]);
   state=await f.state();const finalize={requestId:randomUUID(),action:'finalize',roundId:state.round.id,expectedVersion:state.version};
   await f.post('/commands',finalize).expect(200);await f.post('/commands',finalize).expect(200);
-  state=await f.state();expect(state.leaderboard.map((r:any)=>[r.teamName,r.correctCount,r.rank])).toEqual([['A',2,1],['B',2,1],['C',0,3]]);
+  state=await f.state();expect(state.leaderboard.map((r:any)=>[r.teamName,r.correctCount,r.points,r.rank])).toEqual([['A',2,4,1],['B',2,3,2],['C',0,0,3]]);
   expect((await student()).leaderboard).toEqual(state.leaderboard);
-  for(const row of state.leaderboard)expect(Object.keys(row).sort()).toEqual(['teamId','teamName','correctCount','rank','retired'].sort());
+  expect((await projected()).leaderboard).toBeUndefined();
+  for(const row of state.leaderboard)expect(Object.keys(row).sort()).toEqual(['teamId','teamName','correctCount','points','lastCorrect','lastBonus','rank','retired'].sort());
   await f.command('open');state=await f.state();await f.submit(2,0,state.round.id,answers(state.round.questions,3));
   await f.app.locals.engine.interruptOpenRounds();await f.command('recover',{recovery:'restart'});await f.command('open');state=await f.state();
   expect(state.progress).toEqual({currentGroup:2,totalGroups:2,totalQuestions:6,questionStart:4,questionEnd:6,completedGroups:1});
   expect(state.leaderboard.map((r:any)=>r.correctCount)).toEqual([2,2,0]);
   await f.submit(1,0,state.round.id,answers(state.round.questions,1));await f.submit(2,0,state.round.id,answers(state.round.questions,2));
   await f.command('close');await f.command('finalize');state=await f.state();
-  expect(state.progress.completedGroups).toBe(2);expect(state.leaderboard.map((r:any)=>[r.teamName,r.correctCount,r.rank])).toEqual([['B',3,1],['A',2,2],['C',2,2]]);
+  expect(state.progress.completedGroups).toBe(2);expect(state.leaderboard.map((r:any)=>[r.teamName,r.correctCount,r.points,r.rank])).toEqual([['A',2,4,1],['B',3,4,1],['C',2,4,1]]);
+  const finalScreen=await projected();
+  expect(finalScreen.leaderboard).toEqual(state.leaderboard);
+  expect(finalScreen.leaderboard).toEqual((await student()).leaderboard);
+  expect(finalScreen.keys).toBeUndefined();
+  expect(finalScreen.submissions).toBeUndefined();
   const before=(await student()).viewVersion;
   await f.host.delete(f.base+'/teams/'+f.teams[0].teamId).set('Origin',origin).set('X-CSRF-Token',f.h.csrf).send({}).expect(200);
-  const after=await student();expect(after.viewVersion).toBeGreaterThan(before);expect(after.leaderboard.find((r:any)=>r.teamName==='A')).toMatchObject({correctCount:2,rank:2,retired:true});
+  const after=await student();expect(after.viewVersion).toBeGreaterThan(before);expect(after.leaderboard.find((r:any)=>r.teamName==='A')).toMatchObject({correctCount:2,points:4,rank:1,retired:true});
+ }finally{await f.db.close();}
+});
+it('兩隊交替得標各自冷卻，非得標組答對也計入答對率，連勝不累加且作廢重開沿用歷史',async()=>{
+ const f=await classroom(4,3,1);
+ try{
+  let sequence=1000n;
+  const submitAt=async(team:number,state:any,correct:number)=>f.app.locals.engine.execute(f.h.sessionId,f.teams[team].members[0].who,
+   {action:'submit',requestId:randomUUID(),roundId:state.round.id,answers:Object.fromEntries(state.round.questions.map((q:any,i:number)=>[q.id,i<correct?'yes':'no']))},
+   {time:state.round.openedAt+8000,sequence:++sequence});
+  await f.command('open');let state=await f.state();expect(state.round.cooldowns).toEqual([]);
+  await submitAt(0,state,3);await submitAt(1,state,3);await f.command('close');await f.command('finalize');
+  await f.command('open');state=await f.state();expect(state.round.cooldowns).toHaveLength(1);
+  expect(state.round.cooldowns[0]).toMatchObject({teamId:f.teams[0].teamId,durationMs:8000});
+  await submitAt(1,state,3);await submitAt(0,state,1);await f.command('close');await f.command('finalize');
+  await f.command('open');state=await f.state();
+  const byTeam=Object.fromEntries(state.round.cooldowns.map((c:any)=>[c.teamId,c]));
+  expect(byTeam[f.teams[0].teamId]).toMatchObject({durationMs:3800,lookback:2,correctCount:4,totalQuestions:6});
+  expect(byTeam[f.teams[1].teamId]).toMatchObject({durationMs:8000,lookback:1,correctCount:6,totalQuestions:6});
+  for(const [i,team] of f.teams.entries()){
+   const own=(await team.members[0].agent.get(f.base+'/state')).body;
+   expect(own.round.cooldowns).toBeUndefined();expect(own.round.cooldown?.durationMs??0).toBe([3800,8000,0][i]);
+   expect(own.round.eligibleAt).toBe(state.round.openedAt+[3800,8000,0][i]);
+   expect((await team.members[0].agent.get(f.base+'/state')).body.round.cooldown).toEqual(own.round.cooldown);
+  }
+  await submitAt(1,state,3);await f.app.locals.engine.interruptOpenRounds();await f.command('recover',{recovery:'restart'});await f.command('open');
+  state=await f.state();expect(Object.fromEntries(state.round.cooldowns.map((c:any)=>[c.teamId,c.durationMs]))).toEqual({[f.teams[1].teamId]:8000,[f.teams[0].teamId]:3800});
+  await submitAt(1,state,3);await f.command('close');await f.command('finalize');await f.command('open');state=await f.state();
+  expect(state.round.cooldowns).toHaveLength(1);expect(state.round.cooldowns[0]).toMatchObject({teamId:f.teams[1].teamId,durationMs:8000,lookback:1,totalQuestions:9});
  }finally{await f.db.close();}
 });
 it('未開題可返回準備並刪題重編，首次開題後不可返回',async()=>{
@@ -211,7 +283,7 @@ it('調組及刪組保留既有作答與結果，刪除教室會撤銷所有入�
   await guest.post('/api/join').set('Origin',origin).send({name:'新生',code:roster.find((g:any)=>g.id===b.teamId).code}).expect(401);
  }finally{await f.db.close();}
 });
-it('冷卻 4999/5000、同時戳序號、人工核對與補答、資格恢復及重啟保留',async()=>{
+it('動態冷卻毫秒邊界、同時戳序號、人工核對與補答、資格恢復及重啟保留',async()=>{
  const f=await classroom();
  try{
   await f.db.pool.query('DELETE FROM answer_keys');
@@ -233,11 +305,13 @@ it('冷卻 4999/5000、同時戳序號、人工核對與補答、資格恢復及
   state=await f.state();roundId=state.round.id;ids=state.round.questions.map((q:any)=>q.id);
   const secondAnswers=Object.fromEntries(ids.map((id:string)=>[id,'yes']));
   const engine=f.app.locals.engine,who=f.teams[0].members[0].who;
-  await expect(engine.execute(f.h.sessionId,who,{action:'submit',requestId:randomUUID(),roundId,answers:secondAnswers},{time:state.round.openedAt+4999,sequence:1000n})).rejects.toMatchObject({code:'COOLDOWN_ACTIVE'});
-  await engine.execute(f.h.sessionId,who,{action:'submit',requestId:randomUUID(),roundId,answers:secondAnswers},{time:state.round.openedAt+5000,sequence:1001n});
-  await engine.execute(f.h.sessionId,f.teams[1].members[0].who,{action:'submit',requestId:randomUUID(),roundId,answers:secondAnswers},{time:state.round.openedAt+5000,sequence:1002n});
+  expect(state.round.cooldowns[0]).toMatchObject({durationMs:5333,correctCount:1,totalQuestions:3});
+  const deadline=state.round.cooldowns[0].eligibleAt;
+  await expect(engine.execute(f.h.sessionId,who,{action:'submit',requestId:randomUUID(),roundId,answers:secondAnswers},{time:deadline-1,sequence:1000n})).rejects.toMatchObject({code:'COOLDOWN_ACTIVE'});
+  await engine.execute(f.h.sessionId,who,{action:'submit',requestId:randomUUID(),roundId,answers:secondAnswers},{time:deadline,sequence:1001n});
+  await engine.execute(f.h.sessionId,f.teams[1].members[0].who,{action:'submit',requestId:randomUUID(),roundId,answers:secondAnswers},{time:deadline,sequence:1002n});
   const rows=(await f.db.pool.query('SELECT s.*,s.received_at-r.opened_at AS elapsed FROM submissions s JOIN rounds r ON r.id=s.round_id WHERE s.round_id=$1 ORDER BY rank',[roundId])).rows;
-  expect(rows.map(r=>r.elapsed)).toEqual(['5000','5000']);expect(rows.map(r=>r.receipt_sequence)).toEqual(['1001','1002']);
+  expect(rows.map(r=>r.elapsed)).toEqual(['5333','5333']);expect(rows.map(r=>r.receipt_sequence)).toEqual(['1001','1002']);
   await engine.interruptOpenRounds();await f.command('recover',{recovery:'restart'});
   const rounds=(await f.db.pool.query('SELECT status,attempt FROM rounds WHERE group_id=(SELECT group_id FROM rounds WHERE id=$1) ORDER BY attempt',[roundId])).rows;
   expect(rounds).toEqual([{status:'VOID',attempt:1},{status:'PREPARED',attempt:2}]);
@@ -257,7 +331,7 @@ it('第二個實例不能取得命令處理鎖',async()=>{
  try{lock=await acquireInstanceLock(db.pool);await expect(acquireInstanceLock(db.pool)).rejects.toThrow('另一個');}
  finally{lock?.release(true);await db.close();}
 });
-it('關題同佇列與失敗回滾，無得標不承接更早的冷卻',async()=>{
+it('關題同佇列與失敗回滾，無得標時上上題得標組仍有六成冷卻',async()=>{
  const f=await classroom(3);
  try{
   await f.command('open');let state=await f.state();let roundId=state.round.id;
@@ -282,7 +356,9 @@ it('關題同佇列與失敗回滾，無得標不承接更早的冷卻',async()=
   expect(state.results.filter((r:any)=>r.round_id===roundId).every((r:any)=>r.source==='teacher_no_winner')).toBe(true);
   await f.command('open');state=await f.state();
   const all=Object.fromEntries(state.round.questions.map((q:any)=>[q.id,'yes']));
-  expect((await f.submit(0,0,state.round.id,all)).status).toBe(200);
+  expect(state.round.cooldowns[0]).toMatchObject({teamId:f.teams[0].teamId,durationMs:3450,lookback:2,accuracy:0.5});
+  expect((await f.submit(0,0,state.round.id,all)).body.code).toBe('COOLDOWN_ACTIVE');
+  await f.app.locals.engine.execute(f.h.sessionId,f.teams[0].members[0].who,{action:'submit',requestId:randomUUID(),roundId:state.round.id,answers:all},{time:state.round.cooldowns[0].eligibleAt,sequence:1000n});
  }finally{await f.db.close();}
 });
 it('五十位組員競速：各組唯一、原始順位、角色通知與收件至快照延遲',async()=>{

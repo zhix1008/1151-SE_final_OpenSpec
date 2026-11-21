@@ -1,3 +1,4 @@
+import {aiRouter} from './ai/routes.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import type pg from 'pg';
@@ -133,6 +134,7 @@ export function authRouter(pool:pg.Pool, onRevoke:(credentialId:string)=>void=()
  router.use(requireIdentity(pool));
  router.use(importRouter(pool));
  router.use(preparationRouter(pool));
+ router.use(aiRouter(pool));
  router.use(exportRouter(pool));
  if(engine)router.use(classroomRouter(engine));
  router.get('/me',(req,res)=> {const {csrf_hash,...who}=res.locals.identity as Identity;res.json(who);});

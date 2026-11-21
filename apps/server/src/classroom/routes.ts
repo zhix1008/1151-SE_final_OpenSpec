@@ -36,7 +36,10 @@ export function classroomRouter(engine:ClassroomEngine){
    const groups=(await c.query('SELECT g.id,count(q.id)::int AS count FROM question_groups g JOIN questions q ON q.group_id=g.id WHERE g.session_id=$1 GROUP BY g.id,g.ordinal ORDER BY g.ordinal',[sessionId])).rows;
    const currentIndex=groups.findIndex(g=>g.id===round?.group_id),before=groups.slice(0,Math.max(0,currentIndex)).reduce((n,g)=>n+g.count,0);
    common.progress={currentGroup:currentIndex+1,totalGroups:groups.length,totalQuestions:groups.reduce((n,g)=>n+g.count,0),questionStart:currentIndex<0?0:before+1,questionEnd:currentIndex<0?0:before+groups[currentIndex].count,completedGroups:new Set(rounds.filter(r=>r.status==='FINALIZED').map(r=>r.group_id)).size};
-   if(who.role!=='projector')common.leaderboard=await leaderboard(c,sessionId);
+   if (who.role !== 'projector' || session.status === 'COMPLETED') {
+    const lastFinalized=rounds.filter(r=>r.status==='FINALIZED').at(-1);
+    common.leaderboard = await leaderboard(c,sessionId,lastFinalized?.id??null);
+   }
    if(who.role==='student'){
     const team=(await c.query('SELECT t.id,t.name FROM credentials c JOIN teams t ON t.id=c.team_id WHERE c.id=$1 AND c.revoked_at IS NULL AND t.retired_at IS NULL',[who.id])).rows[0];
     ensure(team&&team.id===who.team_id,'TEAM_CHANGED','組別已變更，請重新取得教室身分',409);
@@ -49,7 +52,8 @@ export function classroomRouter(engine:ClassroomEngine){
     const questions=(await c.query(`SELECT ${fields} FROM questions WHERE group_id=$1 ORDER BY ordinal`,[round.group_id])).rows;
     common.round={id:round.id,label:round.label,status:round.status,questions,openedAt:round.opened_at===null?null:Number(round.opened_at)};
     if(who.role==='student'){
-     common.round.eligibleAt=round.cooldown_team_id===who.team_id?Number(round.eligible_at):Number(round.opened_at);
+     common.round.cooldown=round.cooldowns[who.team_id!]??null;
+     common.round.eligibleAt=common.round.cooldown?.eligibleAt??Number(round.opened_at);
      const own=(await c.query('SELECT id,received_at FROM submissions WHERE round_id=$1 AND team_id=$2',[round.id,who.team_id])).rows[0];
      common.submission=own?{id:own.id,receivedAt:Number(own.received_at),answers:(await c.query('SELECT question_id,raw_answer FROM submission_answers WHERE submission_id=$1',[own.id])).rows}:null;
     }else if(who.role==='projector'){
@@ -64,8 +68,9 @@ export function classroomRouter(engine:ClassroomEngine){
    if(who.role==='teacher'){
     common.canReturnToPreparation=session.status==='ACTIVE'&&rounds.length>0&&rounds.every(r=>r.status==='PREPARED'&&r.opened_at===null);
     common.documentFormat=(await c.query('SELECT d.format FROM question_groups g JOIN documents d ON d.id=g.document_id WHERE g.session_id=$1 LIMIT 1',[sessionId])).rows[0]?.format;
-    common.version=session.version;common.rounds=rounds;common.cooldownSeconds=session.cooldown_seconds;
+    common.version=session.version;common.rounds=rounds;common.cooldownSeconds=session.cooldown_seconds;common.cooldownMaxSeconds=session.cooldown_max_seconds;
     common.teams=(await c.query('SELECT id,name FROM teams WHERE session_id=$1 AND retired_at IS NULL ORDER BY name',[sessionId])).rows;
+    if(round)common.round.cooldowns=Object.entries(round.cooldowns).map(([teamId,value])=>({teamId,...value as object,teamName:common.teams.find((t:any)=>t.id===teamId)?.name??'已刪除組別'}));
     common.keys=(await c.query('SELECT k.* FROM answer_keys k JOIN questions q ON q.id=k.question_id WHERE q.session_id=$1',[sessionId])).rows;
     common.audit=(await c.query('SELECT * FROM adjudication_events WHERE session_id=$1 ORDER BY created_at',[sessionId])).rows;
    }

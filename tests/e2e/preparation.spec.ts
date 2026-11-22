@@ -1,13 +1,13 @@
 import {test,expect} from '@playwright/test';
 import ExcelJS from 'exceljs';
 import {readFile} from 'node:fs/promises';
-import { enterTeacher } from '../helpers/teacher-page.js';
+import {createRoom, enterTeacher} from '../helpers/teacher-page.js';
 
 test('老師修改與新增的題目會連同最終答案寫回 XLSX 原欄位',async({page})=>{
  test.setTimeout(60000);
  const book=new ExcelJS.Workbook(),sheet=book.addWorksheet('學習單');
  sheet.addRow(['題號','題目','作答']);sheet.addRow([1,'原題目','___']);
- await enterTeacher(page);await page.getByLabel('活動名稱').fill('題目回填');await page.getByRole('button',{name:'建立教室'}).click();
+ await enterTeacher(page);await createRoom(page,'題目回填');
  await page.getByLabel('選擇學習單').setInputFiles({name:'題目回填.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(await book.xlsx.writeBuffer())});
  await page.getByRole('button',{name:'匯入選定工作表'}).click();
  await page.getByLabel('第 1 筆題目',{exact:true}).fill('修改後題目');await page.getByLabel('主要標準答案（可留空）').fill('答案一');
@@ -33,7 +33,7 @@ test('老師修改與新增的題目會連同最終答案寫回 XLSX 原欄位',
 test('中文 XLSX 檔名正確，手動新增可儲存、排序、確認及刪除至零題',async({page})=>{
  const book=new ExcelJS.Workbook(),sheet=book.addWorksheet('學習單');
  sheet.getCell('B2').value='第一題 ___';sheet.getCell('B3').value='未辨識位置';sheet.getCell('B4').value='第二題 ___';
- await enterTeacher(page);await page.getByLabel('活動名稱').fill('手動填空修復');await page.getByRole('button',{name:'建立教室'}).click();
+ await enterTeacher(page);await createRoom(page,'手動填空修復');
  const name='guided notes_單題_範例.xlsx';
  await page.getByLabel('選擇學習單').setInputFiles({name,mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(await book.xlsx.writeBuffer())});
  await page.getByRole('button',{name:'匯入選定工作表'}).click();
@@ -65,7 +65,7 @@ test('中文 XLSX 檔名正確，手動新增可儲存、排序、確認及刪�
 });
 
 test('文字學習單手動填空要求有效區間，儲存後保留題目與答案',async({page})=>{
- await enterTeacher(page);await page.getByLabel('活動名稱').fill('文字手動填空');await page.getByRole('button',{name:'建立教室'}).click();
+ await enterTeacher(page);await createRoom(page,'文字手動填空');
  await page.getByLabel('選擇學習單').setInputFiles({name:'中文學習單.txt',mimeType:'text/plain',buffer:Buffer.from('答案：空白')});
  await expect(page.getByText('中文學習單.txt · 0 小題 · 尚未確認')).toBeVisible();
  await page.getByRole('button',{name:'手動新增填空'}).click();
@@ -101,8 +101,7 @@ test('Google 匯入授權返回後直接選 Drive 試算表，再選工作表範
  await page.route('**/api/sessions/*/imports',route=>imported?route.fulfill({json:{
   documents:[{name:'課堂學習單',format:'google',confirmed:false}],questions:[],
  }}):route.continue());
- await enterTeacher(page);await page.getByLabel('活動名稱').fill('Drive 選檔');
- await page.getByRole('button',{name:'建立教室'}).click();
+ await enterTeacher(page);await createRoom(page,'Drive 選檔');
  await page.getByText('從 Google Sheets 匯入',{exact:true}).click();
  await expect(page.getByText(/請再次授權並允許查看檔案資訊/)).toBeVisible();
  await page.getByRole('button',{name:'授權 Google',exact:true}).click();
@@ -128,7 +127,7 @@ test('教師選取 XLSX 工作表與範圍，只能在修正映射後啟用',asy
  const book=new ExcelJS.Workbook();
  book.addWorksheet('封面').getCell('A1').value='___';
  const sheet=book.addWorksheet('課堂');sheet.getCell('A1').value='範圍以外 ___';sheet.getCell('B2').value='請填 ___';
- await enterTeacher(page);await page.getByLabel('活動名稱').fill('試算表定位');await page.getByRole('button',{name:'建立教室'}).click();
+ await enterTeacher(page);await createRoom(page,'試算表定位');
  await expect(page).toHaveURL(/\/teacher$/);
  await page.getByLabel('選擇學習單').setInputFiles({name:'selection.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(await book.xlsx.writeBuffer())});
  await page.getByRole('checkbox',{name:'封面',exact:true}).uncheck();

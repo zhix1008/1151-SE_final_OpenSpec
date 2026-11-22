@@ -1,5 +1,5 @@
 import {test,expect} from '@playwright/test';
-import {enterTeacher} from '../helpers/teacher-page.js';
+import {createRoom, enterTeacher} from '../helpers/teacher-page.js';
 
 test('分組管理直接顯示組碼、單行名單、換組與移除確認',async({browser,page})=>{
  test.setTimeout(60000);
@@ -7,7 +7,7 @@ test('分組管理直接顯示組碼、單行名單、換組與移除確認',asy
  try{
   await context.grantPermissions(['clipboard-read','clipboard-write']);
   await page.context().grantPermissions(['clipboard-read','clipboard-write']);
-  await enterTeacher(page);await page.getByLabel('活動名稱').fill('新版分組管理');await page.getByRole('button',{name:'建立教室'}).click();
+  await enterTeacher(page);await createRoom(page,'新版分組管理');
   await expect(page.getByLabel('組別名稱')).toHaveCount(0);
   await expect(page.getByText('Excel 批次匯入分組',{exact:true})).toHaveCount(0);
   await expect(page.getByRole('button',{name:'進入開題'})).toBeDisabled();
@@ -19,6 +19,11 @@ test('分組管理直接顯示組碼、單行名單、換組與移除確認',asy
   await group('甲組').getByRole('button',{name:'複製 甲組 加入碼'}).click();expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe(code);
   await page.reload();await expect(group('甲組').locator('code')).toHaveText(code);
   await expect(group('甲組').getByRole('button',{name:'顯示加入碼'})).toHaveCount(0);
+  await group('甲組').getByRole('button',{name:'收起加入碼'}).click();
+  await expect(group('甲組').locator('code')).toHaveCount(0);
+  await expect(group('乙組').locator('code')).toBeVisible();
+  await group('甲組').getByRole('button',{name:'顯示加入碼'}).click();
+  await expect(group('甲組').locator('code')).toHaveText(code);
   const student=await context.newPage();await student.goto('/student');await student.getByLabel('組別加入碼').fill(code);await student.getByLabel('你的名稱').fill('小文');await student.getByRole('button',{name:'加入課堂'}).click();
   await expect(student.getByText('我的組別：甲組')).toBeVisible();await expect(student.getByText('小文',{exact:true})).toBeVisible();
   await student.setViewportSize({width:390,height:844});await student.screenshot({path:'.local/ui-waiting-mobile.png',fullPage:true});
@@ -42,7 +47,8 @@ test('分組管理直接顯示組碼、單行名單、換組與移除確認',asy
   page.once('dialog',d=>d.dismiss());await group('乙組').getByRole('button',{name:'刪除組別'}).click();await expect(group('乙組')).toBeVisible();
   page.once('dialog',d=>d.accept());await group('乙組').getByRole('button',{name:'刪除組別'}).click();await expect(group('乙組')).toHaveCount(0);
   await page.getByRole('button',{name:'返回教室',exact:true}).click();await expect(page.getByText('目前已建立 1 個組別，共 0 位學生')).toBeVisible();
-  await page.getByRole('button',{name:'教室管理',exact:true}).click();
+  await page.getByRole('button',{name:'展開選單'}).click();
+  await page.getByRole('button',{name:'我的教室',exact:true}).click();
   const room=page.getByRole('article').filter({has:page.getByRole('heading',{name:'新版分組管理',exact:true})});
   expect(await room.locator('small').innerText()).not.toMatch(/\d{2}:\d{2}:\d{2}/);
   page.once('dialog',d=>d.dismiss());await room.getByRole('button',{name:'刪除教室'}).click();await expect(room).toBeVisible();
@@ -51,7 +57,7 @@ test('分組管理直接顯示組碼、單行名單、換組與移除確認',asy
 });
 
 test('組別自然排序在重新載入與操作後維持不變',async({page})=>{
- await enterTeacher(page);await page.getByLabel('活動名稱').fill('排序驗收');await page.getByRole('button',{name:'建立教室'}).click();await page.getByRole('button',{name:'管理分組與名單'}).click();
+ await enterTeacher(page);await createRoom(page,'排序驗收');await page.getByRole('button',{name:'管理分組與名單'}).click();
  for(const name of ['10','3','1','2']){await page.getByLabel('組別名稱').fill(name);await page.getByRole('button',{name:'新增組別',exact:true}).click();await expect(page.getByRole('heading',{name,exact:true})).toBeVisible();}
  await expect(page.locator('article h3')).toHaveText(['1','2','3','10']);await page.reload();await expect(page.locator('article h3')).toHaveText(['1','2','3','10']);
  await expect(page.locator('article code')).toHaveCount(4);

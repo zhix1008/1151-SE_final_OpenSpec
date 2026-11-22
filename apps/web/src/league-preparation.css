@@ -1,0 +1,268 @@
+.prep-stations {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  align-items: start;
+  gap: 1.25rem;
+}
+
+.league-prep .prep-station,
+.league-groups .roster-card,
+.league-accounts .card {
+  border-top: 3px solid var(--league-primary);
+}
+
+.league-prep .preparation-groups,
+.league-groups .group-create {
+  border-top: 3px solid var(--league-accent);
+}
+
+.league-prep .prep-heading,
+.prep-question-heading {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+}
+
+.prep-heading .prep-step {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  border-radius: 50%;
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--league-primary);
+  background: var(--league-primary-soft);
+}
+
+.preparation-groups .prep-step {
+  background: var(--league-accent-soft);
+  color: var(--league-accent);
+}
+
+.prep-station .prep-file-upload,
+.league-groups label:has(input[type="file"]) {
+  padding: .85rem 1rem;
+  border: 1px dashed var(--league-primary);
+  border-radius: .75rem;
+  background: var(--league-primary-soft);
+}
+
+.league-prep input[type="file"],
+.league-groups input[type="file"] {
+  max-width: 100%;
+  border: 0;
+  background: transparent;
+  padding: .35rem 0;
+  font-size: .875rem;
+}
+
+.league-prep input::file-selector-button,
+.league-groups input::file-selector-button {
+  margin-inline-end: .65rem;
+  padding: .45rem .75rem;
+  border: 1px solid var(--league-line);
+  border-radius: .5rem;
+  background: var(--league-surface);
+  color: var(--league-primary-dark);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.league-prep summary,
+.league-groups summary {
+  padding-block: .6rem;
+  min-height: 44px;
+}
+
+.league-prep .prep-cloud-import {
+  margin: 1.25rem 0 0;
+  border-top: 1px solid var(--league-line);
+}
+
+.league-prep fieldset {
+  min-inline-size: 0;
+}
+
+.league-prep fieldset legend {
+  font-weight: 700;
+}
+
+.prep-drive-input {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-block: 1rem;
+}
+
+.prep-drive-input > label { flex: 1 1 12rem; }
+.prep-drive-input > :is(label,button) { margin: 0; }
+
+.league-prep .group-summary {
+  margin: 1rem 0 .6rem;
+  padding: .8rem 1rem;
+  border-radius: .65rem;
+  background: var(--league-canvas);
+  font-variant-numeric: tabular-nums;
+}
+
+.prep-station .group-summary strong {
+  color: var(--league-primary);
+  font-size: 1.3em;
+}
+
+.prep-document {
+  margin-block: .75rem;
+  color: var(--league-muted);
+  line-height: 2;
+  overflow-wrap: anywhere;
+}
+
+.prep-document strong { color: var(--league-ink); }
+.prep-document-state {
+  padding: .2rem .55rem;
+  border-radius: .35rem;
+  color: var(--league-waiting);
+  background: var(--league-waiting-soft);
+  font-size: .875rem;
+  font-weight: 700;
+}
+
+.prep-document-state[data-confirmed="true"] {
+  color: var(--league-success);
+  background: var(--league-success-soft);
+}
+
+.prep-review .prep-ai {
+  padding: clamp(.9rem,2vw,1.5rem);
+  background: var(--league-primary-soft);
+  border-color: var(--league-line);
+}
+
+.prep-ai h4:first-child { margin-top: 0; }
+.prep-ai .prep-ai-question {
+  padding: 1rem;
+  border: 1px solid var(--league-line);
+  border-radius: .75rem;
+  background: var(--league-surface);
+}
+
+.league-prep .question-edit {
+  border: 1px solid var(--league-line);
+  border-radius: .8rem;
+  background: var(--league-canvas);
+  padding: clamp(.85rem,2vw,1.3rem);
+  margin-block: 1rem;
+}
+
+.prep-question-heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: .55rem;
+}
+
+.prep-question-heading > label {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 750;
+  color: var(--league-primary-dark);
+}
+
+.prep-question-heading > button { margin: 0; }
+.prep-answer-fields,
+.prep-cooldown-fields {
+  display: grid;
+  gap: .75rem;
+  grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,2fr);
+}
+
+.prep-answer-fields label,
+.prep-cooldown-fields label { margin: .75rem 0; }
+.question-edit > details {
+  border-top: 1px solid var(--league-line);
+  margin: .5rem 0 0;
+}
+
+.prep-save .prep-cooldown {
+  margin: 1.25rem 0;
+  border: 1px solid var(--league-line);
+  border-radius: .75rem;
+  padding: .5rem 1rem 1rem;
+}
+
+.prep-save .prep-cooldown legend { padding-inline: .4rem; }
+.prep-cooldown-fields {
+  max-width: 30rem;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+}
+
+.prep-cooldown p { color: var(--league-muted); }
+.prep-save-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+.prep-save-actions > button { margin: 0; }
+.prep-save-message:not(:empty) {
+  margin-block: 1rem;
+  color: var(--league-success);
+  font-weight: 650;
+}
+
+.league-prep .prep-activation {
+  border: 1px solid var(--league-line);
+  border-inline-start: .28rem solid var(--league-waiting);
+  background: var(--league-surface);
+}
+
+.league-prep .prep-activation[data-ready="true"] {
+  border-inline-start-color: var(--league-success);
+  background: var(--league-success-soft);
+}
+
+.league-groups .group-import {
+  background: var(--league-surface);
+  border-color: var(--league-line);
+}
+
+.group-import caption {
+  text-align: start;
+  margin-bottom: .5rem;
+  font-weight: 700;
+}
+
+.league-groups .group-import thead { background: var(--league-canvas); }
+.roster-card .group-title-row { overflow-wrap: anywhere; }
+.roster-card .group-title-row .group-code {
+  border-radius: .55rem;
+  background: var(--league-primary-soft);
+  padding-inline: .6rem;
+}
+
+.league-groups .roster-card .group-code-tools {
+  border-top: 1px solid var(--league-line);
+  padding-top: .8rem;
+}
+
+.league-cloud-export {
+  margin-top: 1.5rem;
+  padding-top: .5rem;
+  border-top: 1px solid var(--league-line);
+}
+
+.league-cloud-export .toolbar { margin-block: 1rem; }
+.league-accounts .card > h3 { color: var(--league-primary-dark); }
+
+@media (max-width: 800px) {
+  .prep-stations { grid-template-columns: minmax(0,1fr); gap: 0; }
+}
+
+@media (max-width: 600px) {
+  .prep-answer-fields { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .prep-answer-fields > label:last-child { grid-column: 1 / -1; margin-top: 0; }
+  .prep-save-actions > button { flex: 1 1 12rem; }
+  .league-prep .prep-activation { align-items: stretch; flex-direction: column; }
+  .league-groups .roster { margin-top: .75rem; }
+}
+.prep-shortcuts { display: flex; flex-wrap: wrap; gap: .25rem 1.2rem; }
+.prep-shortcuts a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: underline; }
+.prep-optional > summary { min-height: 44px; padding-block: .6rem; }

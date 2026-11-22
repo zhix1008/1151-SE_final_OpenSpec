@@ -1,15 +1,14 @@
 import { test, expect } from '@playwright/test';
-import { enterTeacher } from '../helpers/teacher-page.js';
+import {createRoom, enterTeacher} from '../helpers/teacher-page.js';
 test('老師從教室返回主頁，重新整理後可繼續主持原教室',async({page})=>{
  await enterTeacher(page);
- await page.getByLabel('活動名稱').fill('導航測試教室');
- await page.getByRole('button',{name:'建立教室'}).click();
+ await createRoom(page,'導航測試教室');
  await expect(page.getByRole('heading',{name:'導航測試教室'})).toBeVisible();
  const teacher=await (await page.request.get('/api/me')).json();
- const nav=page.locator('header .classroom-links');
- await expect(nav.locator('button,a')).toHaveText(['教室管理','分組管理','帳號設定','學生端入口 ↗']);
- await expect(nav.getByRole('button',{name:'帳號設定'}).locator('svg')).toHaveCount(0);
- const entry=nav.getByRole('link',{name:'學生端入口 ↗'});
+ const nav=page.getByRole('navigation',{name:'教室導覽'});
+ await expect(nav.getByRole('button')).toHaveText(['目前教室','我的教室','分組管理','帳號設定新增老師帳號']);
+ await expect(nav.getByRole('button',{name:'目前教室'})).toHaveAttribute('aria-current','page');
+ const entry=page.locator('header').getByRole('link',{name:'學生端入口'});
  await expect(entry).toHaveAttribute('target','_blank');await expect(entry).toHaveAttribute('rel','noopener noreferrer');
  const before=page.url(),popup=page.waitForEvent('popup');await entry.click();const student=await popup;
  await expect(student).toHaveURL(/\/student$/);await expect(student.getByRole('tab',{name:'我是學生',selected:true})).toBeVisible();
@@ -49,6 +48,11 @@ test('手機可顯示首頁並連到真實 API', async ({ page }) => {
   await expect(page.getByLabel('組別加入碼')).toHaveValue('123456');await expect(page.getByLabel('你的名稱')).toHaveValue('分頁測試');
   expect(await page.evaluate(()=>performance.timeOrigin)).toBe(before);
   await page.screenshot({path:'.local/ui-home-mobile.png',fullPage:true});
+  for(const width of [320,768]){
+   await page.setViewportSize({width,height:740});
+   await expect(page.getByRole('button',{name:'加入課堂'})).toBeInViewport();
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth)).toBe(true);
+  }
   await page.setViewportSize({width:1280,height:900});await page.screenshot({path:'.local/ui-home-desktop.png',fullPage:true});
 });
 test('新裝置直接開啟學生入口可用組碼加入',async({page})=>{
@@ -66,8 +70,12 @@ test('新裝置直接開啟學生入口可用組碼加入',async({page})=>{
 });
 test('管理員新增老師及重設登入資料，老師可再更改自己的帳密',async({page})=>{
  await enterTeacher(page);
+ await expect(page.getByRole('button',{name:'帳號設定'})).toContainText('新增老師帳號');
  await page.getByRole('button',{name:'帳號設定'}).click();
  await page.screenshot({path:'.local/ui-settings-desktop.png',fullPage:true});
+ await page.setViewportSize({width:390,height:844});
+ await page.getByRole('link',{name:'新增老師帳號'}).click();
+ await expect(page.getByLabel('新老師帳號')).toBeFocused();
  await page.getByLabel('新老師帳號').fill('teacher.lin');
  await page.getByLabel('初始密碼').fill('first-password');
  await page.getByRole('button',{name:'新增老師帳號'}).click();
@@ -77,6 +85,7 @@ test('管理員新增老師及重設登入資料，老師可再更改自己的�
  await page.getByLabel('重設密碼',{exact:false}).fill('updated-password');
  await page.getByRole('button',{name:'儲存老師帳號'}).click();
  await expect(page.getByText('已更新帳號「teacher.chen」')).toBeVisible();
+ await page.setViewportSize({width:1280,height:900});
  await page.getByRole('link',{name:'課堂即時搶答',exact:true}).click();
  await page.getByRole('tab',{name:'我是老師'}).click();
  await page.getByLabel('老師帳號',{exact:true}).fill('teacher.chen');
@@ -84,6 +93,20 @@ test('管理員新增老師及重設登入資料，老師可再更改自己的�
  await page.getByRole('button',{name:'登入老師端'}).click();
  await page.getByRole('button',{name:'帳號設定'}).click();
  await expect(page.getByRole('button',{name:'新增老師帳號'})).toHaveCount(0);
+ await expect(page.getByRole('link',{name:'新增老師帳號'})).toHaveCount(0);
+ await expect(page.getByText('如需新增老師帳號，請聯絡本系統的管理員。')).toBeVisible();
+ const editor=page.getByRole('form',{name:'登入資料'});
+ const back=page.getByRole('navigation',{name:'頁面導覽'}).getByRole('button',{name:'返回我的教室'});
+ await expect(back).toBeVisible();
+ await expect(editor.getByLabel('帳號名稱',{exact:true})).toBeInViewport();
+ const heading=await page.getByRole('heading',{name:'我的帳號',exact:true}).boundingBox();
+ expect(heading!.y).toBeLessThan(200);
+ await page.screenshot({path:'.local/ui-my-account-desktop.png',animations:'disabled'});
+ await page.setViewportSize({width:320,height:740});
+ await expect(editor.getByLabel('帳號名稱',{exact:true})).toBeInViewport();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await page.setViewportSize({width:390,height:844});
+ await page.screenshot({path:'.local/ui-my-account-mobile.png',fullPage:true,animations:'disabled'});
  await page.getByLabel('帳號名稱',{exact:true}).fill('chen');
  await page.getByLabel('目前密碼').fill('updated-password');
  await page.getByLabel('新密碼',{exact:false}).fill('my-new-password');
@@ -94,12 +117,12 @@ test('管理員新增老師及重設登入資料，老師可再更改自己的�
  await page.getByLabel('老師帳號',{exact:true}).fill('chen');
  await page.getByLabel('老師密碼').fill('my-new-password');
  await page.getByRole('button',{name:'登入老師端'}).click();
- await expect(page.getByRole('heading',{name:'建立教室'})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'我的教室'})).toBeVisible();
 });
 
 
 test('首頁學生分頁直接加入，保留老師身分與重新整理後的學生路由',async({page})=>{
- await enterTeacher(page);await page.getByLabel('活動名稱').fill('首頁加入驗收');await page.getByRole('button',{name:'建立教室'}).click();
+ await enterTeacher(page);await createRoom(page,'首頁加入驗收');
  await page.getByRole('button',{name:'管理分組與名單'}).click();await page.getByLabel('組別名稱').fill('首頁組');await page.getByRole('button',{name:'新增組別',exact:true}).click();
  const code=await page.getByRole('article').filter({has:page.getByRole('heading',{name:'首頁組',exact:true})}).locator('code').innerText();
  const student=await page.context().newPage();

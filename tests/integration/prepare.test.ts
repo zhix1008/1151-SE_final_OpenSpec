@@ -39,6 +39,9 @@ it('新增與刪除映射和答案一併儲存；失敗不留下半套設定，�
   await put({documentId:doc.documentId,questions,keys,cooldownSeconds:7,confirm:true}).expect(200);
   const saved=(await agent.get(path+'/imports')).body;
   expect(saved.documents[0].confirmed).toBe(true);
+  expect((await agent.get(path+'/state')).body).toMatchObject({cooldownSeconds:7,cooldownMaxSeconds:8});
+  await put({documentId:doc.documentId,questions,keys,cooldownSeconds:7,cooldownMaxSeconds:6,confirm:true}).expect(400);
+  expect((await agent.get(path+'/imports')).body).toEqual(saved);
   expect(saved.questions.map((q:any)=>q.id)).toEqual(questions.map(q=>q.id));
   expect(saved.questions[1]).toMatchObject({primary_answer:'答案',accepted:['其他寫法'],case_sensitive:true});
   await put({documentId:doc.documentId,questions:[manual],keys:[{...keys[0],primaryAnswer:null}],confirm:true}).expect(400);

@@ -20,16 +20,16 @@ const resultAnchors = ['#settlement-ranking', '#settlement-answers', '#settlemen
 function Trophy() {
   return <svg className="award-trophy" viewBox="0 0 100 88" aria-hidden="true">
     <ellipse cx="50" cy="82" rx="25" ry="3" fill="var(--award-line)"/>
-    <g fill="none" stroke="#ebaa48" strokeWidth="5">
+    <g fill="none" stroke="var(--league-primary-dark)" strokeWidth="5">
       <path d="M29 17H12v7c0 12 8 20 24 21m36-28h16v7c0 12-8 20-24 21"/>
     </g>
-    <path d="M45 50h10v13c0 4 2 6 6 8H39c4-2 6-4 6-8z" fill="#e4a141"/>
+    <path d="M45 50h10v13c0 4 2 6 6 8H39c4-2 6-4 6-8z" fill="var(--league-primary-dark)"/>
     <path d="M25 10h50l-3 21c-2 15-12 24-22 24s-20-9-22-24z" fill="var(--award-gold)"/>
-    <path d="M25 10h9l2 23c1 8 4 15 7 19-9-4-14-13-15-21z" fill="#ffe4a0"/>
-    <rect x="22" y="7" width="56" height="6" rx="3" fill="#fff0c0"/>
-    <path d="m50 19 3.2 6.6 7.3 1-5.2 5.1 1.2 7.2-6.5-3.4-6.5 3.4 1.2-7.2-5.2-5.1 7.3-1z" fill="#a85c20"/>
-    <rect x="36" y="69" width="28" height="6" rx="2" fill="#ffe0a0"/>
-    <rect x="31" y="75" width="38" height="6" rx="2" fill="#d69643"/>
+    <path d="M25 10h9l2 23c1 8 4 15 7 19-9-4-14-13-15-21z" fill="var(--teal-300)"/>
+    <rect x="22" y="7" width="56" height="6" rx="3" fill="var(--teal-100)"/>
+    <path d="m50 19 3.2 6.6 7.3 1-5.2 5.1 1.2 7.2-6.5-3.4-6.5 3.4 1.2-7.2-5.2-5.1 7.3-1z" fill="var(--league-on-dark)"/>
+    <rect x="36" y="69" width="28" height="6" rx="2" fill="var(--teal-300)"/>
+    <rect x="31" y="75" width="38" height="6" rx="2" fill="var(--league-primary-dark)"/>
   </svg>;
 }
 

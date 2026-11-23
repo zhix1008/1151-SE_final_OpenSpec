@@ -27,6 +27,8 @@ export function Preparation({
   const [doc, setDoc] = useState<any>(null);
   const [questions, setQuestions] = useState<any[]>([]);
   const [codes, setCodes] = useState<{ name: string; code: string; teamId?: string; collapsed?: boolean }[]>([]);
+  const [copiedCode, setCopiedCode] = useState('');
+  const [manualCopy, setManualCopy] = useState('');
   const base = '/sessions/' + who.session_id;
   const [studentCount, setStudentCount] = useState<number | null>(null);
 
@@ -221,14 +223,10 @@ export function Preparation({
 
         <div className="card prep-station preparation-groups" data-panel="groups">
           <h3 className="prep-heading"><span className="prep-step">2</span>分組與名單</h3>
-          <p className="group-summary">
-            目前已建立 <strong>{state.teams.length}</strong> 個組別
-            {studentCount !== null && (
-              <>
-                ，共 <strong>{studentCount}</strong> 位學生
-              </>
-            )}
-          </p>
+          <dl className="prep-metrics" aria-label="分組摘要">
+            <div><dt>個組別</dt><dd>{state.teams.length}</dd></div>
+            <div><dt>位學生</dt><dd>{studentCount ?? '—'}</dd></div>
+          </dl>
           <p className="subtitle">新增組別、匯入名單與分享組碼，統一在分組管理完成。</p>
           <button className="secondary" onClick={openGroups}>
             管理分組與名單
@@ -248,26 +246,41 @@ export function Preparation({
           {codes
             .filter(c => !c.teamId)
             .map(c => (
-              <div className="notice" key={c.teamId ?? c.code}>
-                <strong>{c.name} 加入碼</strong>
-                <button
-                  type="button"
-                  className="secondary"
-                  aria-expanded={!c.collapsed}
-                  disabled={busy}
-                  onClick={() => {
-                    setCodes(current =>
-                      current.map(item => (item.code === c.code ? { ...item, collapsed: !item.collapsed } : item))
-                    );
-                  }}
-                >
-                  {c.collapsed ? '顯示加入碼' : '收起加入碼'}
-                </button>
-                {!c.collapsed && (
-                  <>
-                    <code>{c.code}</code>
+              <section className="projector-invite" key={c.code} aria-label="投影加入碼" data-expanded={!c.collapsed}>
+                <div className="projector-invite-heading">
+                  <div className="projector-invite-title">
+                    <strong>投影加入碼</strong>
+                    {c.collapsed && <p>供投影裝置輸入並開啟教室畫面</p>}
+                  </div>
+                  <button
+                    type="button"
+                    className={c.collapsed ? 'projector-reveal' : 'projector-collapse'}
+                    aria-expanded={!c.collapsed}
+                    aria-controls={'projector-code-' + c.code}
+                    disabled={busy}
+                    onClick={() => {
+                      setCopiedCode('');setManualCopy('');
+                      setCodes(current =>
+                        current.map(item => (item.code === c.code ? { ...item, collapsed: !item.collapsed } : item))
+                      );
+                    }}
+                  >
+                    {c.collapsed ? '顯示加入碼' : '收起加入碼'}
+                  </button>
+                </div>
+                <div id={'projector-code-' + c.code} hidden={!!c.collapsed}>
+                  <div className="projector-invite-number-row">
+                    <code className="projector-invite-number">{c.code}</code>
+                    <button type="button" className="projector-copy" disabled={busy} aria-live="polite" onClick={async()=>{
+                      try{await navigator.clipboard.writeText(c.code);setCopiedCode(c.code);setManualCopy('');}
+                      catch{setManualCopy(c.code);}
+                    }}>{copiedCode === c.code ? '已複製' : '複製'}</button>
+                  </div>
+                  {manualCopy === c.code && <label className="projector-manual-copy">手動複製投影加入碼<input readOnly value={c.code} onFocus={e=>e.currentTarget.select()}/></label>}
+                  <div className="projector-invite-actions">
                     <button
-                      className="secondary"
+                      type="button"
+                      className="projector-revoke"
                       disabled={busy}
                       onClick={() =>
                         void run(async () => {
@@ -278,9 +291,9 @@ export function Preparation({
                     >
                       撤銷此加入碼
                     </button>
-                  </>
-                )}
-              </div>
+                  </div>
+                </div>
+              </section>
             ))}
         </div>
       </section>

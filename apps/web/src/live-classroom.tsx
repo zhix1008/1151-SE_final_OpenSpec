@@ -1,8 +1,13 @@
+import { useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { ClassroomTabs } from './classroom-tabs';
+import { FinalAnswers } from './final-answers';
 import { api } from './api';
 import type { Actions } from './main';
-import { QuestionProgress } from './classroom-summary';
+import { Leaderboard, QuestionProgress } from './classroom-summary';
 import { Review, Student } from './roles';
 import { Icon } from './ui';
+import { RoundPrompts } from './question-text';
 
 export type HostCommand = (action: string, options?: Record<string, unknown>) => Promise<void>;
 
@@ -22,7 +27,7 @@ const phases = {
   FINALIZED: { text: '已定案', tone: 'success', icon: 'check' },
 } as const;
 
-function HostControls({ state, busy, online, run, command, refresh }: ClassroomProps) {
+function HostControls({ state, busy, online, run, command, refresh, showQuestions }: ClassroomProps & { showQuestions: () => void }) {
   const disabled = busy || !online;
   switch (state.round?.status) {
     case 'PREPARED':
@@ -38,7 +43,7 @@ function HostControls({ state, busy, online, run, command, refresh }: ClassroomP
         <button disabled={disabled} onClick={() => void run(() => command('close'))}>結束搶答，開始審核<Icon name="arrow"/></button>
       </div>;
     case 'REVIEWING':
-      return <a className="room-nav" href="#review-decision">前往審核與定案</a>;
+      return <a className="room-nav" href="#review-decision" onClick={showQuestions}>前往審核與定案</a>;
     case 'INTERRUPTED':
       return <div className="toolbar league-round-actions">
         <button disabled={disabled} onClick={() => void run(() => command('recover', { recovery: 'review' }))}>保留作答並續審</button>
@@ -75,26 +80,37 @@ function ProjectorWall({ teams, status }: { teams: ProjectorTeam[]; status?: str
 export function LiveClassroom(props: ClassroomProps) {
   const { state, who, busy, online, run, command, refresh } = props;
   const round = state.round;
+  const [tab, setTab] = useState(0);
+  useEffect(() => {
+    if (round?.status === 'OPEN') setTab(0);
+  }, [round?.status]);
+  const questions = who.role === 'teacher'
+    ? <Review state={state} busy={busy || !online} run={run} command={command}/>
+    : <Student key={[who.id,who.team_id,round?.id].join('/')} who={who} state={state} online={online} busy={busy} run={run} refresh={refresh}/>;
   const phase = phases[round?.status as keyof typeof phases];
 
   return <div className="league-live">
     {round && <section className="round-title league-round" aria-label="目前題組">
-      <div className="league-round-number" key={round.id}>
+      {who.role !== 'projector' && <div className="league-round-number" key={round.id}>
         <p>目前題組</p>
         <h2>{round.label}</h2>
-      </div>
+      </div>}
       <div className="league-round-info">
         {phase && <span className="league-state" data-tone={phase.tone} aria-live="polite">
           <Icon name={phase.icon}/>{phase.text}
         </span>}
         <QuestionProgress progress={state.progress}/>
       </div>
-      {who.role === 'teacher' && <HostControls {...props}/>}
+      {who.role === 'teacher' && <HostControls {...props} showQuestions={() => flushSync(() => setTab(0))}/>}
     </section>}
-    {who.role === 'teacher' && <Review key={round?.id} state={state} busy={busy || !online} run={run} command={command}/>}
-    {who.role === 'student' && <Student key={[who.id,who.team_id,round?.id].join('/')} who={who} state={state} online={online} busy={busy} run={run} refresh={refresh}/>}
+    {who.role !== 'projector' && (state.status === 'ACTIVE'
+      ? <ClassroomTabs label="搶答控制台" labels={['題目', '組別排名', '題目答案']} selected={tab} onSelect={setTab}
+          panels={[questions, <Leaderboard rows={state.leaderboard ?? []} progress={state.progress} teamId={who.team_id}/>,
+            <FinalAnswers results={state.results}/>]}/>
+      : questions)}
     {who.role === 'projector' && (round
-      ? <ProjectorWall teams={state.teams ?? []} status={round.status}/>
+      ? <>{round.openedAt != null && <RoundPrompts questions={round.questions}/>}
+          <ProjectorWall teams={state.teams ?? []} status={round.status}/></>
       : <section className="league-wall card"><h3>等待老師啟用活動</h3><p>活動啟用後將顯示各組的搶答狀態。</p></section>)}
   </div>;
 }

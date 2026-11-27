@@ -1,4 +1,6 @@
 import { defineConfig } from '@playwright/test';
+import { configureTestDatabase } from './tests/helpers/test-environment.js';
+configureTestDatabase();
 // Only the isolated Playwright server and its test workers use this password.
 process.env.TEACHER_PASSWORD='playwright-fixture-password';
 process.env.TEACHER_USERNAME='teacher';

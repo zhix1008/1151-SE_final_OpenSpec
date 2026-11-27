@@ -43,12 +43,11 @@ export async function validateMapping(doc:any,questions:{id:string;locator:Locat
  const workbook=new ExcelJS.Workbook();if(doc.format==='xlsx')await workbook.xlsx.load(doc.original);
  const google=doc.format==='google'?JSON.parse(doc.original.toString()):undefined;
  const used=new Map<string,{start:number;end:number}[]>(),closed=new Set<string>();let previousGroup='';
- let previousPosition:number[]=[];
  for(const q of questions){
   if(q.groupKey!==previousGroup){ensure(!closed.has(q.groupKey),'INVALID_GROUP','題組必須由連續小題組成',400);if(previousGroup)closed.add(previousGroup);previousGroup=q.groupKey;}
-  const loc=q.locator;let key='text',text='',position:number[]=[];
+  const loc=q.locator;let key='text',text='';
   if(loc.kind==='text'){
-   ensure(['txt','md'].includes(doc.format),'INVALID_MAPPING','來源不支援文字區間',400);text=new TextDecoder('utf-8',{fatal:true}).decode(doc.original);position=[0,loc.start];
+   ensure(['txt','md'].includes(doc.format),'INVALID_MAPPING','來源不支援文字區間',400);text=new TextDecoder('utf-8',{fatal:true}).decode(doc.original);
   }else{
    ensure(['xlsx','google'].includes(doc.format),'INVALID_MAPPING','來源不支援儲存格',400);
    const m=/^([A-Z]+)(\d+)$/.exec(loc.address)!,row=Number(m[2]),col=[...m[1]].reduce((n,c)=>n*26+c.charCodeAt(0)-64,0);
@@ -64,7 +63,7 @@ export async function validateMapping(doc:any,questions:{id:string;locator:Locat
      ensure(row>=r1&&row<=r2&&col>=c1&&col<=c2,'INVALID_MAPPING','位置超出匯入範圍',400);
     }
     const cell=sheet.getCell(loc.address);ensure(cell.master.address===loc.address&&cell.type!==ExcelJS.ValueType.Formula,'INVALID_MAPPING','請選擇合併區左上角且不含公式的位置',400);
-    text=cell.value==null?'':cell.text;position=[names.indexOf(loc.sheet),row,col,loc.start??0];
+    text=cell.value==null?'':cell.text;
    }else{
     const sheet=google.sheets.find((s:any)=>s.properties.title===loc.sheet);ensure(sheet,'INVALID_MAPPING','工作表不存在',400);
     const selection=doc.source.selections.find((s:any)=>s.sheetId===sheet.properties.sheetId);
@@ -75,7 +74,7 @@ export async function validateMapping(doc:any,questions:{id:string;locator:Locat
     for(const merge of sheet.merges??[])if(row>merge.startRowIndex&&row<=merge.endRowIndex&&col>merge.startColumnIndex&&col<=merge.endColumnIndex)ensure(row===merge.startRowIndex+1&&col===merge.startColumnIndex+1,'INVALID_MAPPING','請選擇合併區左上角',400);
     let cell:any={};for(const grid of sheet.data??[]){const value=grid.rowData?.[row-1-(grid.startRow??0)]?.values?.[col-1-(grid.startColumn??0)];if(value)cell=value;}
     ensure(!cell.userEnteredValue?.formulaValue,'INVALID_MAPPING','不得回填公式格',400);
-    text=String(cell.userEnteredValue?.stringValue??cell.userEnteredValue?.numberValue??cell.userEnteredValue?.boolValue??'');position=[google.sheets.indexOf(sheet),row,col,loc.start??0];
+    text=String(cell.userEnteredValue?.stringValue??cell.userEnteredValue?.numberValue??cell.userEnteredValue?.boolValue??'');
    }
   }
   const span=loc.kind==='text'||loc.start!==undefined||loc.end!==undefined;
@@ -83,8 +82,6 @@ export async function validateMapping(doc:any,questions:{id:string;locator:Locat
   const start=span?loc.start!:0,end=span?loc.end!:Number.MAX_SAFE_INTEGER;
   ensure(!(used.get(key)??[]).some(x=>start<x.end&&end>x.start),'INVALID_MAPPING','回填位置重複或重疊',400);
   used.set(key,[...(used.get(key)??[]),{start,end}]);
-  const difference=position.map((n,i)=>n-(previousPosition[i]??-1)).find(n=>n!==0)??0;
-  ensure(difference>=0,'INVALID_GROUP','小題須保持原稿順序',400);previousPosition=position;
  }
  if(doc.format==='xlsx')xlsxPromptTargets(workbook,questions,doc.source);
  if(doc.format==='google')googlePromptTargets(google,questions,doc.source);

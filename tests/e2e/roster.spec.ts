@@ -7,6 +7,7 @@ test('下載 Excel 分組範本、預覽匯入、管理組碼並讓名單學生�
  const context=await browser.newContext();
  try{
   await enterTeacher(page);await createRoom(page,'Excel 名單教室');
+  await page.getByRole('tab',{name:'2. 分組與名單',exact:true}).click();
   await page.getByRole('button',{name:'管理分組與名單'}).click();
   await page.getByText('Excel 批次匯入分組',{exact:true}).click();
   const download=page.waitForEvent('download');await page.getByRole('link',{name:'下載分組 Excel 範本'}).click();

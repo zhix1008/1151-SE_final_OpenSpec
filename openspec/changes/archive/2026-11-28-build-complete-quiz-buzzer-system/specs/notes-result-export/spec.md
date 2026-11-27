@@ -15,7 +15,7 @@
 
 #### Scenario: 題組表格回填
 - **WHEN** 題組作答欄含 G 欄小題標記與 H 欄答案位置
-- **THEN** 回填保留小題標記、題目與題號合併，僅更新已確認的答案位置
+- **THEN** 回填保留小題標記與題號合併，在已定案且定位明確的「題目」和「作答」欄分別寫回編修題文與最終答案
 
 ### Requirement: 格式相容的強調與來源註記
 系統 SHALL 在 XLSX／Google Sheets 高亮答案並以儲存格註記標示來源，在 Markdown 使用粗體與來源文字註記，在 TXT 使用可讀的文字來源標記。教師補正 SHALL 顯示「教師補正」，無得標組的教師答案 SHALL 顯示「教師提供答案（無組別答對）」。
@@ -36,7 +36,7 @@
 - **THEN** 系統拒絕覆寫並保留可匯出副本的選項，不將舊位置答案寫入新內容
 
 ### Requirement: 長表格提交紀錄
-系統 SHALL 以每個成功提交的小題一列匯出全部作答，包括錯誤、未得標、取消資格及作廢嘗試。必要欄位 SHALL 為 Question_ID、Rank、Team_ID、Submitted_Answer、Submit_Time_Offset、Is_Selected，並增加 Group_ID、Round_ID、Round_Status、Is_Correct、Final_Answer、Answer_Source、Review_Source、Disqualified。耗時 SHALL 使用毫秒，原始答案不得被教師補正覆寫。
+系統 SHALL 以每個成功提交的小題一列匯出，包括錯誤、未得標、取消資格及作廢嘗試。欄位依序為 Question_ID、Rank、Team_ID、Question_Number、Team_Name、Team_Members、Submitted_Answer、Submit_Time_Offset、Is_Selected、Group_ID、Round_ID、Round_Status、Is_Correct、Final_Answer、Answer_Source、Review_Source、Disqualified。耗時以毫秒計，Submitted_Answer 保留原文。
 
 #### Scenario: 題組展開
 - **WHEN** 某組一次提交三小題
@@ -51,11 +51,11 @@
 - **THEN** Round_Status 明確標示，Is_Selected 為 false，尚待核對的 Is_Correct 留空而非 false，未定案的 Final_Answer 與 Answer_Source 留空
 
 ### Requirement: 最終答案與零提交匯出
-系統 SHALL 另提供每小題一列的最終答案 CSV，包含 Round_ID、Group_ID、Question_ID、Winning_Team_ID、Final_Answer、Answer_Source，以保存無提交時的教師答案。教師答案不得冒充任何學生提交；主作答 CSV 在零提交時 SHALL 僅包含欄名。
+系統 SHALL 另提供每個已定案小題一列的最終答案 CSV，欄位依序為 Round_ID、Group_ID、Question_ID、Winning_Team_ID、Question_Number、Winning_Team_Name、Winning_Team_Members、Final_Answer、Answer_Source。沒有提交的題組不在主作答 CSV 建立資料列。
 
 #### Scenario: 無任何提交
 - **WHEN** 本回合沒有提交，老師補答並定案
-- **THEN** 主作答 CSV 不新增虛構隊伍列，最終答案 CSV 包含教師答案、空的得標組及 teacher_no_winner 來源
+- **THEN** 主作答 CSV 不新增隊伍列；最終答案 CSV 保留題號，得標組 ID、名稱與姓名欄留空，來源依教師答案或留白為 teacher_no_winner 或 unanswered
 
 ### Requirement: CSV 文字完整性與匯出授權
 系統 SHALL 正確處理引號、逗號、換行及 Unicode，對可能被試算表當成公式的文字採可逆的安全編碼並說明解碼規則，資料庫保留未編碼原文。匯出及來源檔案 SHALL 僅供主持人存取，不向學生或投影端提供下載權限。
@@ -63,3 +63,17 @@
 #### Scenario: 特殊內容與未授權下載
 - **WHEN** 答案含逗號、換行或公式前綴，且學生嘗試下載活動紀錄
 - **THEN** 主持人 CSV 可安全讀取且還原字面內容，學生下載被拒絕
+
+### Requirement: 可辨識的題號與歷史名單
+兩份 CSV SHALL 顯示課堂使用的「題組 2 · 小題 1」格式。作答表使用提交組別，最終答案表使用得標組別。新提交的組員姓名取自送出當下並以頓號分隔；舊提交缺少名單快照時使用匯出時的組員。
+
+#### Scenario: 學生送出之後換組
+- **WHEN** A 組提交時有兩位組員，定案前其中一位移至 B，而 A 最終得標
+- **THEN** A 的原提交與該題組的最終答案均列出 A 組當時的兩位姓名
+
+### Requirement: 題文及留白回填
+系統 SHALL 在 XLSX／Google Sheets 使用確認過的題文與答案位置，支援合併格與手動指定題目儲存格。無獨立題目位置時只替換作答內容。來源為 unanswered 時保留留白與未補答註記。
+
+#### Scenario: 調序後寫回原表
+- **WHEN** 老師調整出題順序、編修題文後定案匯出
+- **THEN** 已定案題文與答案各寫回對應原格；Google 原檔覆寫預覽涵蓋這兩類目標

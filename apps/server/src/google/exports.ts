@@ -9,6 +9,8 @@ import { decrypt } from './crypto.js';
 import type { GoogleProvider } from './provider.js';
 import { answerCells,answerRequests,copyRequests,matchesWritten,requireUnchangedSource } from './output.js';
 
+const contentVersion=3;
+
 export function googleExportRouter(pool:pg.Pool,provider:GoogleProvider){
  const router=Router();
  router.post('/google/export',async(req,res)=>{
@@ -45,15 +47,15 @@ export function googleExportRouter(pool:pg.Pool,provider:GoogleProvider){
     ensure(input.previewId,'PREVIEW_REQUIRED','請先預覽並確認變更位置');
     job=(await client.query('SELECT * FROM export_jobs WHERE session_id=$1 AND id=$2 AND format=$3',[sessionId,input.previewId,format])).rows[0];
     ensure(job,'PREVIEW_REQUIRED','找不到這次預覽');
-    ensure(job.context?.contentVersion===2,'PREVIEW_REQUIRED','匯出內容已更新，請重新預覽題目與答案位置');
+    if(job.status!=='COMPLETE')ensure(job.context?.contentVersion===contentVersion,'PREVIEW_REQUIRED','匯出內容已更新，請重新預覽題目與答案位置');
    }
    if(job?.status==='COMPLETE'){res.json({id:job.id,spreadsheetId:job.external_id});return;}
    ensure(!job||job.result_version===doc.version,'EXPORT_VERSION_CHANGED','活動結果已變更，請重新預覽');
    if(!job&&input.mode==='copy'){
-    job=(await client.query("SELECT * FROM export_jobs WHERE session_id=$1 AND result_version=$2 AND format=$3 AND context->>'contentVersion'='2' ORDER BY created_at LIMIT 1",[sessionId,doc.version,format])).rows[0];
+    job=(await client.query("SELECT * FROM export_jobs WHERE session_id=$1 AND result_version=$2 AND format=$3 AND context->>'contentVersion'=$4 ORDER BY created_at LIMIT 1",[sessionId,doc.version,format,String(contentVersion)])).rows[0];
    }
    if(!job){
-    job=(await client.query("INSERT INTO export_jobs(id,session_id,request_id,result_version,format,status,context) VALUES($1,$2,$3,$4,$5,'READY','{\"contentVersion\":2}') RETURNING *",[randomUUID(),sessionId,input.requestId,doc.version,format])).rows[0];
+    job=(await client.query("INSERT INTO export_jobs(id,session_id,request_id,result_version,format,status,context) VALUES($1,$2,$3,$4,$5,'READY',$6) RETURNING *",[randomUUID(),sessionId,input.requestId,doc.version,format,{contentVersion}])).rows[0];
    }
    const save=async(status:string,id:string|null)=>client.query('UPDATE export_jobs SET status=$2,external_id=$3 WHERE id=$1',[job.id,status,id]);
    if(input.mode==='copy'){

@@ -1,0 +1,45 @@
+/* Two fixed paper layers sit below the app, including its sticky controls. */
+body { isolation: isolate; }
+body::before, body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+body::before {
+  opacity: .37;
+  background-image:
+    radial-gradient(ellipse at center, var(--paper-dot) .8px, transparent 1.1px),
+    linear-gradient(var(--paper-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--paper-grid) 1px, transparent 1px),
+    radial-gradient(ellipse at 14% 3%, var(--paper-violet), transparent 53%),
+    radial-gradient(ellipse at 95% 96%, var(--paper-apricot), transparent 46%);
+  background-size: 24px 24px, 24px 24px, 24px 24px, cover, cover;
+  background-position: -11.5px -11.5px, 0 0, 0 0, center, center;
+}
+body::after { display: none; }
+body:has(.join-shell)::before { opacity: .92; }
+body:has(.rooms-view)::before {
+  opacity: .66;
+  background-image: radial-gradient(var(--paper-dot) 1px, transparent 1.2px),
+    radial-gradient(ellipse at 12% 5%, var(--paper-violet), transparent 55%),
+    radial-gradient(ellipse at 100% 100%, var(--paper-apricot), transparent 48%);
+  background-size: 22px 22px, cover, cover;
+  background-position: center, center, center;
+}
+body:has(.projector)::before { opacity: .2; }
+@media (min-width: 1100px) {
+  body:has(.join-shell)::after {
+    display: block;
+    background-color: var(--league-primary-dark);
+    opacity: .48;
+    mask: url("./notebook-margins.svg") center / 100% 100% no-repeat;
+  }
+}
+@media (max-width: 680px) {
+  body:has(.join-shell)::before { opacity: .56; }
+}
+@media print, (forced-colors: active) {
+  body::before, body:has(.join-shell)::after { display: none; }
+}

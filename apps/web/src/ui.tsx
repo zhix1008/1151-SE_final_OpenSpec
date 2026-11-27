@@ -1,6 +1,9 @@
 import type {ReactNode} from 'react';
 
 const paths={
+ grid:<><rect x="3" y="3" width="7" height="7" rx="1.4"/><rect x="14" y="3" width="7" height="7" rx="1.4"/><rect x="3" y="14" width="7" height="7" rx="1.4"/><rect x="14" y="14" width="7" height="7" rx="1.4"/></>,
+ list:<path d="M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1"/>,
+ calendar:<><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M7 3v4m10-4v4M3 10h18"/></>,
  menu:<path d="M3 6h18M3 12h18M3 18h18"/>,
  collapse:<><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M9 4v16m7.5-11-3 3 3 3"/></>,
  external:<><path d="M13 4h7v7m0-7-9 9M9 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></>,

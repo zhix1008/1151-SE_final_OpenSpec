@@ -46,7 +46,11 @@ function targets(sheets:Sheet[],questions:Question[]){
   if(!target){
    const answer=coordinates(loc.address);
    const header=headers.get(sheet)!.find(c=>c.row<answer.row&&c.answerColumn<=answer.column);
-   if(!header)continue; // Inline blanks have no separate question column.
+   if(!header)continue;
+   const answerCell=sheet.at(address(answer.row,header.answerColumn));
+   const subquestion=/^[（(]\d+[）)]$/.test(answerCell.text.trim());
+   const expected=subquestion?sheet.at(address(answer.row,header.answerColumn+1)):answerCell;
+   if(expected.address!==loc.address)continue;
    target=sheet.at(address(answer.row,header.column)).address;
   }
   ensure(sheet.contains(target),'INVALID_MAPPING','題目位置超出匯入範圍',400);

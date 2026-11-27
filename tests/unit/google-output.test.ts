@@ -19,6 +19,17 @@ it('Google 題目與作答分欄回填，副本、覆寫及寫後核對都包含
  expect(()=>answerCells(snapshot,[{...answers[0],locator:{...answers[0].locator,promptAddress:'B3'}}])).toThrow('超出匯入範圍');
 });
 
+it('表格外側的獨立填空只回填自身，不改寫同列的題目',()=>{
+ const value=(text:string)=>({userEnteredValue:{stringValue:text}});
+ const snapshot={sheets:[{properties:{sheetId:0,title:'學習單'},data:[{rowData:[
+  {values:['題號','題目','作答','備註'].map(value)},
+  {values:['1','正式題目','（1）','','另外填 ___'].map(value)},
+ ]}]}]};
+ const targets=answerCells(snapshot,[{question_id:'1',prompt:'另外填 ___',answer:'乙',source:'student',locator:{kind:'cell',sheet:'學習單',address:'E2',start:4,end:7}}]);
+ expect(targets.map(t=>t.target)).toEqual(['學習單!E2']);
+ expect(targets[0].cell.userEnteredValue?.stringValue).toBe('另外填 乙');
+});
+
 it('寫後驗證接受 Google 色階取整，但拒絕錯色及缺少註記',()=>{
  const properties={sheetId:0,title:'學習單'};
  const targets=answerCells({sheets:[{properties}]},[{question_id:'1',answer:'驗收',source:'teacher_no_winner',locator:{kind:'cell',sheet:'學習單',address:'A1'}}]);

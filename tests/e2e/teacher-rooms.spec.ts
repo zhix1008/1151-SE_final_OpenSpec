@@ -16,6 +16,28 @@ test('教室清單可搜尋、依狀態篩選、翻頁，並可用鍵盤建立�
   await expect(list.getByRole('button', {name:'上一頁'})).toBeDisabled();
   await expect(list.getByRole('button', {name:'下一頁'})).toBeDisabled();
   await page.screenshot({path:'.local/ui-classrooms-desktop.png'});
+  await expect(list.getByRole('button',{name:'網格',exact:true})).toHaveAttribute('aria-pressed','true');
+  await list.getByRole('button',{name:'快速建立教室'}).click();
+  await expect(page.getByLabel('活動名稱')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await list.getByRole('button',{name:'清單',exact:true}).click();
+  const quickCreate = list.getByRole('button',{name:'快速建立教室'});
+  await quickCreate.press('Enter');
+  await expect(page.getByLabel('活動名稱')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(quickCreate).toBeFocused();
+  await page.reload();
+  await expect(list.getByRole('button',{name:'清單',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(list.getByRole('article')).toHaveCount(4);
+  await page.screenshot({path:'.local/ui-room-list-desktop.png'});
+  for (const width of [320, 390, 720]) {
+    await page.setViewportSize({width,height:844});
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await expect(list.getByRole('button',{name:'恢復主持'})).toBeInViewport();
+    if (width === 390) await page.screenshot({path:'.local/ui-room-list-mobile.png'});
+  }
+  await page.setViewportSize({width:1100,height:750});
+  await list.getByRole('button',{name:'網格',exact:true}).click();
   const search = list.getByRole('searchbox', {name:'搜尋教室名稱'});
   await list.getByRole('button',{name:'已完成 (3)'}).click();
   await expect(list.getByRole('article')).toHaveCount(3);

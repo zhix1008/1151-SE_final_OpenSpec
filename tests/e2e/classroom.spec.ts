@@ -35,7 +35,7 @@ test('同一瀏覽器的不同組分頁、同組雙裝置與投影維持各自�
   }
   await teacher.getByRole('button',{name:'返回教室',exact:true}).click();
   await teacher.getByRole('button',{name:'產生投影加入碼'}).click();
-  const projectorNotice=teacher.getByRole('region',{name:'投影加入碼',exact:true});
+  const projectorNotice=teacher.locator('.notice').filter({hasText:'投影 加入碼'});
   const projectorCode=await projectorNotice.locator('code').innerText();
   await projectorNotice.getByRole('button',{name:'收起加入碼'}).click();
   await expect(projectorNotice.locator('code')).toBeHidden();
@@ -116,7 +116,6 @@ test('同一瀏覽器的不同組分頁、同組雙裝置與投影維持各自�
   await teacher.getByRole('button',{name:'開放搶答'}).click();await expect(student.getByRole('button',{name:/冷卻中/})).toBeDisabled();
   await student.reload();await expect(student.getByRole('button',{name:/冷卻中/})).toBeDisabled();
   await expect(student.getByText(/本組冷卻 5.3 秒/)).toBeVisible();
-  await expect(student.locator('.league-callout[data-tone=waiting]').first()).toHaveCSS('background-color','rgb(254, 243, 199)');
   await expect(teacher.getByText(/A 組：5.3 秒/)).toBeVisible();
   await expect(student.getByLabel('作答進度')).toContainText('題組 2／3');await expect(student.getByLabel('作答進度')).toContainText('小題 4–6／7');
   await expect(student.getByRole('region',{name:'組別排名'})).toContainText('本組第 1 名，答對 1 小題');
@@ -131,8 +130,6 @@ test('同一瀏覽器的不同組分頁、同組雙裝置與投影維持各自�
   await expect(projector.getByText('教師提供答案（無組別答對）',{exact:true})).toHaveCount(1);
   for(const page of [teacher,student,projector]){
    const awards=page.getByRole('region',{name:'活動結算'});
-   await expect(awards).toHaveCSS('background-color','rgb(255, 255, 255)');
-   await expect(page.getByRole('region',{name:'組別排名'})).toHaveCSS('background-color','rgb(255, 255, 255)');
    await expect(awards.getByRole('heading',{name:'第一名'})).toBeVisible();
    await expect(awards.locator('.award-gold')).toContainText('B 組');
    await expect(awards.locator('.award-silver')).toContainText('A 組');

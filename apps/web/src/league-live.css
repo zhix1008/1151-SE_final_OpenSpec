@@ -30,7 +30,7 @@
 .league-host { display: grid; gap: 20px; align-items: start; }
 .league-host[data-reviewing=true] { grid-template-columns: minmax(0,1.65fr) minmax(260px,1fr); }
 .league-host .card { margin: 0 0 20px; }
-.league-callout { padding: 12px 16px; margin: 0 0 16px; background: var(--tone-bg); color: var(--tone-fg); border: 1px solid var(--league-line); border-radius: var(--league-radius); }
+.league-callout { padding: 12px 16px; margin: 0 0 16px; background: var(--tone-bg); color: var(--tone-fg); border-inline-start: 3px solid var(--tone-fg); border-radius: 6px; }
 .league-review-desk > form { border-top: var(--live-border); margin-top: 20px; padding-top: 4px; }
 .league-review-desk .league-blank-option { border-top: var(--live-border); margin-top: 20px; padding-top: 16px; }
 .league-host .league-submission { padding: 12px 0 0; }
@@ -66,10 +66,10 @@
 .league-wall-summary progress { width: min(100%,15rem); height: 12px; accent-color: var(--league-primary); }
 .league-team-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,12.5rem),1fr)); gap: 14px; align-items: stretch; }
 .league-team {
-  position: relative; display: grid; align-content: start; justify-items: start; padding: 20px; border: var(--live-border); border-radius: var(--league-radius);
-  color: var(--league-muted); background: var(--league-surface); box-shadow: var(--card-shadow); min-height: 155px; overflow-wrap: anywhere;
+  position: relative; display: grid; align-content: start; justify-items: start; padding: 20px; border: var(--live-border); border-radius: 14px;
+  color: var(--league-muted); background: var(--league-canvas); min-height: 155px; overflow-wrap: anywhere;
 }
-.league-team[data-submitted=true] { color: var(--league-locked); background: var(--league-locked-soft); border-color: var(--league-line); }
+.league-team[data-submitted=true] { color: var(--league-locked); background: var(--league-locked-soft); border-color: var(--league-locked); }
 .league-team .league-team-icon { display: inline-flex; margin-bottom: 8px; }
 .league-team h3 { margin: 0; font-size: clamp(1.25rem,3vw,2rem); }
 .league-team-stamp { font-weight: 750; margin: 4px 0; }
@@ -96,9 +96,3 @@
   .league-submit-bar > button { flex: 1; }
   .league-judge-controls { grid-column: 1/-1; }
 }
-
-.league-live .card,.league-board { border: 1px solid var(--league-line); border-radius: var(--league-radius); box-shadow: var(--card-shadow); }
-.league-board thead { background: var(--stone-50); }
-.league-board .own-team { background: var(--league-primary-soft); }
-.league-board tbody tr:not(.own-team):hover { background: var(--stone-50); }
-.league-board td,.league-board th { font-variant-numeric: tabular-nums; }

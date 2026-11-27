@@ -7,7 +7,7 @@ html:has(.teacher-shell) { scroll-padding-top: calc(var(--workspace-navigation-h
 .shell.teacher-shell {
   display: grid;
   grid-template-columns: clamp(228px, 21vw, 280px) minmax(0, 1fr);
-  grid-template-rows: auto 1fr;
+  grid-template-rows: auto auto 1fr;
   max-width: none;
   padding: 0;
 }
@@ -18,13 +18,20 @@ html:has(.teacher-shell) { scroll-padding-top: calc(var(--workspace-navigation-h
   margin: 0; padding: 8px clamp(14px, 2vw, 32px);
   background: var(--workspace-rail); border-bottom: 1px solid var(--workspace-line);
 }
-.workspace-bar .menu-toggle {
-  flex: none; width: 40px; min-width: 40px; height: 40px; min-height: 40px;
-  margin: 0; padding: 8px; color: var(--league-muted); background: transparent; border: 1px solid var(--stone-200); border-radius: 8px;
+.workspace-tools {
+  grid-column: 1 / -1; grid-row: 2; position: sticky; top: var(--workspace-bar-height); z-index: 5;
+  display: flex; align-items: center; gap: 12px; min-height: var(--workspace-tools-height);
+  padding: 6px clamp(12px, 1.4vw, 22px);
+  background: var(--league-canvas);
 }
-.workspace-bar .menu-toggle:hover:not(:disabled) { color: var(--league-muted); background: var(--stone-100); }
-.workspace-bar .menu-toggle:focus-visible { outline: 2px solid var(--league-muted); outline-offset: 2px; }
-.menu-toggle .icon { width: 20px; height: 20px; }
+.workspace-tools .menu-toggle {
+  min-height: 60px; min-width: 176px; margin: 0; padding: 8px 16px; gap: 10px;
+  font-size: 20px; font-weight: 800; color: var(--league-ink); border-color: var(--field-line); background: transparent;
+}
+.workspace-tools .menu-toggle:hover:not(:disabled) { color: var(--league-primary-dark); border-color: currentColor; background: transparent; }
+.workspace-tools .menu-toggle[aria-expanded="false"] { background: var(--menu-expand-blue); border-color: var(--menu-expand-blue); color: white; }
+.workspace-tools .menu-toggle[aria-expanded="false"]:hover:not(:disabled) { background: var(--menu-expand-blue-hover); border-color: var(--menu-expand-blue-hover); color: white; }
+.menu-toggle .icon { width: 28px; height: 28px; }
 .workspace-back { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; color: var(--league-muted); font-size: 14px; }
 .workspace-back button { padding: 0 3px; margin: 0; min-height: 44px; background: transparent; color: var(--league-primary-dark); }
 .workspace-back button:hover:not(:disabled) { color: var(--league-primary); background: transparent; text-decoration: underline; }
@@ -37,9 +44,9 @@ html:has(.teacher-shell) { scroll-padding-top: calc(var(--workspace-navigation-h
 .workspace-bar .student-entry:hover { border-color: var(--panel-groups-ink); background: color-mix(in srgb, var(--panel-groups-wash) 90%, var(--panel-groups-ink)); }
 .student-entry .icon { width: 17px; height: 17px; }
 .workspace-menu {
-  grid-column: 1; grid-row: 2; display: flex; flex-direction: column; position: sticky; top: var(--workspace-navigation-height);
+  grid-column: 1; grid-row: 3; display: flex; flex-direction: column; position: sticky; top: var(--workspace-navigation-height);
   align-self: start; height: calc(100dvh - var(--workspace-navigation-height)); overflow-y: auto;
-  padding: 8px clamp(12px, 1.4vw, 22px) 18px; border-inline-end: 1px solid var(--workspace-line); background: var(--league-surface);
+  padding: 8px clamp(12px, 1.4vw, 22px) 18px; border-inline-end: 1px solid var(--workspace-line); background: var(--league-canvas);
 }
 .workspace-menu[hidden] { display: none; }
 .teacher-shell h1 { font-size: clamp(19px, 2.1vw, 26px); }
@@ -57,35 +64,39 @@ html:has(.teacher-shell) { scroll-padding-top: calc(var(--workspace-navigation-h
 .teacher-shell .classroom-links button:hover:not(:disabled) { background: var(--panel-wash); color: var(--panel-ink); }
 .teacher-shell .classroom-links button[aria-current="page"],
 .teacher-shell .classroom-links button[aria-current="page"]:hover:not(:disabled) {
-  color: var(--league-primary-dark); background: var(--league-primary-soft); box-shadow: inset 3px 0 0 var(--league-primary);
+  color: var(--league-on-dark); background: var(--panel-ink);
 }
 .teacher-shell .classroom-links [aria-current="page"] .icon { color: var(--panel-ink); }
-.workspace-profile { display: flex; align-items: center; gap: 10px; margin-top: auto; padding-top: 20px; border-top: 1px solid var(--league-line); }
+.account-menu-label { display: grid; text-align: start; line-height: 1.4; }
+.account-menu-label small { color: inherit; font-size: 12px; font-weight: 550; }
+.workspace-profile { display: flex; align-items: center; gap: 10px; margin-top: auto; padding-top: 28px; }
 .profile-initial {
   display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 50%;
-  color: var(--league-primary); background: var(--room-selected); border: 1px solid var(--teal-300); font-weight: 700;
+  color: var(--league-primary); background: var(--room-selected); border: 1px solid var(--indigo-300); font-weight: 700;
 }
 .workspace-profile strong, .workspace-profile small { display: block; overflow-wrap: anywhere; line-height: 1.35; }
 .workspace-profile strong { font-size: 15px; }
 .workspace-profile small { font-size: 12px; }
 .workspace-content {
-  grid-column: 2; grid-row: 2;
-  width: 100%; max-width: 1024px; min-width: 0; margin-inline: auto;
+  grid-column: 2; grid-row: 3;
+  width: 100%; max-width: 1390px; min-width: 0; margin-inline: auto;
   padding: clamp(18px, 2vw, 32px) clamp(22px, 3vw, 50px);
   container-type: inline-size;
 }
 .workspace-content :is(.workspace-heading, .section-title) {
-  padding: 0 0 20px; margin-bottom: 24px; border-bottom: 1px solid var(--league-line); background: transparent;
+  padding: clamp(14px, 2vw, 26px); margin-bottom: 18px; border-inline-start: 5px solid var(--panel-ink);
+  border-radius: 12px; background: linear-gradient(105deg, var(--panel-wash), var(--league-surface));
 }
 .workspace-content :is(.workspace-heading, .section-title) h2 { color: var(--panel-ink); font-weight: 800; margin-bottom: 0; }
 .workspace-heading .subtitle { color: var(--panel-ink); margin: 4px 0 0; font-weight: 650; }
 .workspace-content :is(.prep-station, .prep-review, .roster-card, .group-create, .league-accounts .card,
   .league-host-desk, .league-review-desk, .league-board, .final-answers, .export-panel) {
-  border: 1px solid var(--league-line); border-radius: var(--league-radius);
-  background: var(--league-surface); box-shadow: var(--card-shadow);
+  border-top: 4px solid var(--panel-ink);
+  background: linear-gradient(var(--panel-wash), var(--league-surface) 88px);
 }
-.workspace-content :is(.prep-heading, .group-title-row h3, .league-accounts h3, .league-host h3, .league-board h3, .final-answers h3, .export-panel h3) { color: var(--panel-ink); font-weight: 800; }
-.workspace-content .prep-heading .prep-step { color: white; background: var(--league-primary); }
+.workspace-content :is(.prep-heading, .group-title-row h3, .league-accounts h3, .prep-station .group-summary strong,
+  .league-host h3, .league-board h3, .final-answers h3, .export-panel h3) { color: var(--panel-ink); font-weight: 800; }
+.workspace-content .prep-heading .prep-step { color: white; background: var(--panel-ink); }
 .workspace-content .room-identity h3 { font-weight: 800; color: var(--panel-rooms-ink); }
 
 .workspace-content[data-panel="settings"] {
@@ -98,17 +109,17 @@ html:has(.teacher-shell) { scroll-padding-top: calc(var(--workspace-navigation-h
 .account-identity {
   display: flex; align-items: center; flex-wrap: wrap; gap: 14px;
   padding: clamp(16px, 3cqi, 26px); border-radius: 17px 17px 0 0;
-  background: var(--league-primary-soft); color: var(--league-primary-dark);
+  background: var(--indigo-950); color: var(--league-on-dark);
 }
 .account-monogram {
   display: grid; place-items: center; flex: none; width: 52px; height: 52px;
-  border-radius: 14px; font-size: 24px; font-weight: 750; color: var(--teal-950); background: var(--teal-100);
+  border-radius: 14px; font-size: 24px; font-weight: 750; color: var(--indigo-950); background: var(--indigo-100);
 }
 .account-name { flex: 1; min-width: 0; }
 .account-name h2 { margin: 0; font-size: clamp(23px, 3.8cqi, 32px); color: inherit; }
 .account-name p { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; margin-top: 4px; font-size: 15px; }
 .account-name strong { overflow-wrap: anywhere; min-width: 0; }
-.account-name p span { color: var(--league-muted); font-size: 13px; }
+.account-name p span { color: var(--indigo-100); font-size: 13px; }
 .account-identity .account-create-link { gap: 6px; padding: 6px 12px; background: var(--league-surface); color: var(--league-primary-dark); font-size: 15px; font-weight: 700; }
 .account-create-link .icon { width: 17px; height: 17px; }
 .account-editor { display: grid; gap: 18px; padding: clamp(16px, 3cqi, 28px); }
@@ -126,6 +137,10 @@ html:has(.teacher-shell) { scroll-padding-top: calc(var(--workspace-navigation-h
 .account-management { margin-top: 20px; align-items: start; }
 .account-management > :only-child { grid-column: 1 / -1; }
 #new-teacher-username { scroll-margin-block-start: 4rem; }
+@media (min-width: 841px) {
+  .teacher-shell:has(> .workspace-content[data-panel="settings"]):has(> .workspace-menu:not([hidden])) > .workspace-tools { grid-column: 1; }
+  .teacher-shell:has(> .workspace-menu:not([hidden])) > .workspace-content[data-panel="settings"] { grid-row: 2 / 4; }
+}
 @container (max-width: 620px) {
   .account-passwords, .account-management { grid-template-columns: minmax(0, 1fr); }
   .account-actions button { width: 100%; }
@@ -134,9 +149,9 @@ html:has(.teacher-shell) { scroll-padding-top: calc(var(--workspace-navigation-h
   .account-identity .account-create-link { margin-inline-start: auto; }
   .account-name { min-width: min(110px, 100%); }
 }
-.room-row[data-phase="PREPARED"] { border-inline-start: 1px solid var(--league-line); }
-.room-row[data-phase="ACTIVE"] { border-inline-start: 1px solid var(--league-line); }
-.room-row[data-phase="COMPLETED"] { border-inline-start: 1px solid var(--league-line); }
+.room-row[data-phase="PREPARED"] { border-inline-start: 4px solid var(--panel-rooms-ink); }
+.room-row[data-phase="ACTIVE"] { border-inline-start: 4px solid var(--league-waiting); }
+.room-row[data-phase="COMPLETED"] { border-inline-start: 4px solid var(--league-success); }
 .rooms-view { max-width: 1180px; margin: 0 auto; }
 .rooms-header, .rooms-tools, .room-filters, .rooms-pager, .dialog-actions { display: flex; align-items: center; }
 .rooms-header { justify-content: space-between; gap: 18px; flex-wrap: wrap; }
@@ -147,8 +162,8 @@ html:has(.teacher-shell) { scroll-padding-top: calc(var(--workspace-navigation-h
 .rooms-search { position: relative; margin: 0; }
 .rooms-search .icon { position: absolute; top: 50%; left: 12px; transform: translateY(-50%); width: 19px; height: 19px; color: var(--league-muted); pointer-events: none; }
 .rooms-search input { width: clamp(165px, 20vw, 260px); min-height: 44px; margin: 0; padding: 8px 10px 8px 39px; border-color: var(--league-line); font-size: 16px; font-weight: 400; }
-.rooms-view .create-room { min-height: 44px; padding: 8px 14px; border-radius: 9px; color: var(--league-on-dark); background: var(--league-primary); font-size: 16px; white-space: nowrap; }
-.rooms-view .create-room:hover:not(:disabled) { background: var(--league-primary-dark); }
+.rooms-view .create-room { min-height: 44px; padding: 8px 14px; border-radius: 9px; color: var(--league-on-dark); background: var(--league-accent); font-size: 16px; white-space: nowrap; }
+.rooms-view .create-room:hover:not(:disabled) { background: color-mix(in srgb, var(--league-accent) 85%, black); }
 .create-room .icon { width: 18px; height: 18px; }
 .room-filters { margin: 20px 0 18px; gap: 8px 14px; border-bottom: 1px solid var(--workspace-line); flex-wrap: wrap; }
 .room-filters button {
@@ -165,7 +180,7 @@ html:has(.teacher-shell) { scroll-padding-top: calc(var(--workspace-navigation-h
 .rooms-list { display: grid; gap: 12px; }
 .room-row {
   display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: clamp(12px, 2.5vw, 36px);
-  padding: 14px 18px; border: 1px solid var(--league-line); border-radius: var(--league-radius);
+  padding: 14px 18px; border: 1px solid var(--league-line); border-radius: 11px;
   background: var(--league-surface); box-shadow: var(--card-shadow);
 }
 .room-row h3 { margin: 0 0 7px; font-size: clamp(18px, 1.6vw, 22px); overflow-wrap: anywhere; text-wrap: initial; }
@@ -177,8 +192,8 @@ html:has(.teacher-shell) { scroll-padding-top: calc(var(--workspace-navigation-h
 .room-actions { display: grid; gap: 5px; }
 .room-actions button { min-height: 36px; gap: 6px; border-radius: 7px; padding: 4px 11px; font-size: 14px; }
 .room-actions .icon { width: 16px; height: 16px; }
-.room-actions .room-results { border-color: var(--teal-300); background: var(--room-selected); color: var(--league-primary-dark); }
-.room-actions .room-results:hover:not(:disabled) { background: var(--teal-100); }
+.room-actions .room-results { border-color: var(--indigo-300); background: var(--room-selected); color: var(--league-primary-dark); }
+.room-actions .room-results:hover:not(:disabled) { background: var(--indigo-100); }
 .room-actions .danger { border-color: color-mix(in srgb, var(--league-danger) 45%, white); background: color-mix(in srgb, var(--league-danger-soft) 60%, white); }
 .rooms-pager { justify-content: center; gap: 6px; margin: 20px 0 0; }
 .rooms-pager button { min-height: 42px; width: 42px; padding: 0; background: transparent; color: var(--league-primary-dark); }
@@ -187,12 +202,12 @@ html:has(.teacher-shell) { scroll-padding-top: calc(var(--workspace-navigation-h
 .rooms-pager .icon { width: 16px; height: 16px; }
 .rooms-pager span { min-width: 30px; padding: 3px 7px; border-radius: 7px; background: var(--league-primary); color: white; text-align: center; font-size: 14px; }
 .rooms-pager small { font-size: 14px; }
-.rooms-empty { display: grid; justify-items: center; gap: 7px; padding: 45px 16px; text-align: center; border: 1px dashed var(--workspace-line); border-radius: var(--league-radius); }
+.rooms-empty { display: grid; justify-items: center; gap: 7px; padding: 45px 16px; text-align: center; border: 1px dashed var(--workspace-line); border-radius: 11px; }
 .rooms-empty > .icon { width: 32px; height: 32px; margin-bottom: 6px; color: var(--league-primary); }
 .rooms-empty h3 { margin: 0; }
 .rooms-empty p { color: var(--league-muted); font-size: 15px; }
 .room-dialog { width: min(420px, calc(100% - 32px)); margin: auto; padding: 26px; color: var(--league-ink); background: var(--league-surface); border: 1px solid var(--league-line); border-radius: var(--league-radius); box-shadow: 0 15px 50px rgb(33 25 20 / 18%); }
-.room-dialog::backdrop { background: rgb(28 25 23 / 42%); }
+.room-dialog::backdrop { background: rgb(36 30 41 / 42%); }
 .dialog-actions { justify-content: flex-end; gap: 9px; }
 
 @container (max-width: 740px) {
@@ -211,17 +226,15 @@ html:has(.teacher-shell) { scroll-padding-top: calc(var(--workspace-navigation-h
   .workspace-content { padding: 23px 16px; }
 }
 @media (max-width: 560px) {
-  .teacher-shell { --workspace-bar-height: 112px; }
-  .teacher-shell > .workspace-bar { flex-wrap: wrap; gap: 4px 8px; padding: 8px 12px; }
-  .workspace-brand { flex: 1; }
-  .workspace-bar .menu-toggle { width: 44px; min-width: 44px; height: 44px; }
-
+  .teacher-shell > .workspace-bar { gap: 8px; padding: 6px 10px; }
+  .workspace-tools { padding-inline: 10px; gap: 6px; }
   .workspace-brand .brand-mark { display: none; }
   .workspace-brand { display: grid; gap: 2px; }
   .workspace-brand h1 { font-size: clamp(16px, 4.5vw, 20px); }
   .workspace-brand .connection-status { white-space: normal; font-size: 12px; line-height: 1.25; }
-  .workspace-bar .student-entry { font-size: 14px; padding: 6px 9px; gap: 4px; margin-left: auto; }
+  .workspace-bar .student-entry { font-size: 14px; padding: 6px 9px; gap: 4px; }
   .teacher-shell .classroom-links button { flex-direction: column; gap: 3px; }
+  .account-menu-label { text-align: center; }
 }
 @container (max-width: 540px) {
   .rooms-header { align-items: flex-start; }
@@ -236,5 +249,3 @@ html:has(.teacher-shell) { scroll-padding-top: calc(var(--workspace-navigation-h
   .room-actions { grid-column: 1 / -1; display: flex; }
   .room-actions button { flex: 1; min-height: 44px; }
 }
-
-.current-room-badge { display: inline-flex; align-items: center; flex: none; padding: 4px 10px; border: 1px solid var(--teal-100); border-radius: 6px; color: var(--league-primary-dark); background: var(--league-primary-soft); font-size: 13px; font-weight: 650; line-height: 1.5; white-space: nowrap; }

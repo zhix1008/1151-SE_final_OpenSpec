@@ -77,7 +77,7 @@ test('收合選單可擴大工作區，手機與桌面分別記住選擇，右�
   const initialContent = (await content.boundingBox())!;
   const sidebar = (await nav.boundingBox())!;
   expect(sidebar.x + sidebar.width).toBeLessThanOrEqual(initialContent.x);
-  await expect(toggle).toHaveAccessibleName('收合選單');
+  await expect(toggle).toHaveText('收合選單');
   await toggle.press('Enter');
   await expect(toggle).toHaveAttribute('aria-expanded','false');
   await expect(nav).toBeHidden();
@@ -86,19 +86,18 @@ test('收合選單可擴大工作區，手機與桌面分別記住選擇，右�
   await expect(nav).toBeHidden();
   await expect(toggle).toHaveAttribute('aria-expanded','false');
   await page.mouse.move(1,1);
-  await expect(toggle).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+  await expect(toggle).toHaveCSS('background-color','rgb(21, 89, 183)');
   for (const width of [1100,320,390]) {
     await page.setViewportSize({width,height:750});
     const box = (await entry.boundingBox())!;
     const header = (await page.locator('.workspace-bar').boundingBox())!;
     const button = (await toggle.boundingBox())!;
-    await expect(toggle).toHaveAccessibleName('展開選單');
-    expect(button.y).toBeGreaterThanOrEqual(header.y);
-    expect(button.y + button.height).toBeLessThanOrEqual(header.y + header.height);
+    await expect(toggle).toHaveText('展開選單');
+    expect(button.y).toBeGreaterThanOrEqual(header.y + header.height);
     expect(button.x).toBeLessThan(32);
-    expect(button.width).toBeLessThanOrEqual(44);
-    expect(button.height).toBeLessThanOrEqual(44);
-    expect(box.y + box.height).toBeLessThanOrEqual(header.y + header.height);
+    expect(button.width).toBeGreaterThanOrEqual(176);
+    expect(button.height).toBeGreaterThanOrEqual(60);
+    expect(box.y).toBeLessThan(32);
     expect(width - box.x - box.width).toBeLessThan(40);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   }

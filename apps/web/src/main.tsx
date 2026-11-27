@@ -171,7 +171,7 @@ function App(){
  {error&&<div role="alert" className="error">{error}</div>}
  {groupPanel&&<GroupManagement session={who.session_id} title={state.title} version={state.viewVersion} run={run} busy={busy} refresh={refresh}/>}
  {content}
- {who&&state&&(!content||(account&&who.role==='teacher'&&state.status==='PREPARED'))&&<div key={state.sessionId} hidden={!!content||!!groupPanel}><div className="section-title"><div className="activity-heading">{who.role==='teacher'&&<span className="current-room-badge">目前教室</span>}<h2>{state.title}</h2>{who.role==='student'&&<div className="student-badges"><span>我的組別：{state.teamName}</span><span>{sessionStorage.getItem('quiz-student-name-'+studentTab())??'學生'}</span></div>}</div><span>{statuses[state.status]} · {who.role==='teacher'?'老師':who.role==='student'?'學生':'投影'}</span></div>
+ {who&&state&&(!content||(account&&who.role==='teacher'&&state.status==='PREPARED'))&&<div key={state.sessionId} hidden={!!content||!!groupPanel}><div className="section-title"><div className="activity-heading"><h2>{state.title}</h2>{who.role==='student'&&<div className="student-badges"><span>我的組別：{state.teamName}</span><span>{sessionStorage.getItem('quiz-student-name-'+studentTab())??'學生'}</span></div>}</div><span>{statuses[state.status]} · {who.role==='teacher'?'老師':who.role==='student'?'學生':'投影'}</span></div>
  {completed ? <div ref={awardsRef}><ActivityResults rows={state.leaderboard??[]} progress={state.progress} teamId={who.role==='student'?who.team_id:undefined}>
    <nav className="result-links" aria-label="結算頁導覽">
      <a href="#settlement-ranking">完整排名</a>

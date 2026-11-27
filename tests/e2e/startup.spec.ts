@@ -6,7 +6,7 @@ test('老師從教室返回主頁，重新整理後可繼續主持原教室',asy
  await expect(page.getByRole('heading',{name:'導航測試教室'})).toBeVisible();
  const teacher=await (await page.request.get('/api/me')).json();
  const nav=page.getByRole('navigation',{name:'教室導覽'});
- await expect(nav.getByRole('button')).toHaveText(['目前教室','我的教室','分組管理','帳號設定']);
+ await expect(nav.getByRole('button')).toHaveText(['目前教室','我的教室','分組管理','帳號設定新增老師帳號']);
  await expect(nav.getByRole('button',{name:'目前教室'})).toHaveAttribute('aria-current','page');
  const entry=page.locator('header').getByRole('link',{name:'學生端入口'});
  await expect(entry).toHaveAttribute('target','_blank');await expect(entry).toHaveAttribute('rel','noopener noreferrer');
@@ -70,7 +70,7 @@ test('新裝置直接開啟學生入口可用組碼加入',async({page})=>{
 });
 test('管理員新增老師及重設登入資料，老師可再更改自己的帳密',async({page})=>{
  await enterTeacher(page);
- await expect(page.getByRole('button',{name:'帳號設定'})).toHaveText('帳號設定');
+ await expect(page.getByRole('button',{name:'帳號設定'})).toContainText('新增老師帳號');
  await page.getByRole('button',{name:'帳號設定'}).click();
  await page.screenshot({path:'.local/ui-settings-desktop.png',fullPage:true});
  await page.setViewportSize({width:390,height:844});

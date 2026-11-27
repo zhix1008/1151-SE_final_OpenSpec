@@ -46,7 +46,7 @@ test('分組管理直接顯示組碼、單行名單、換組與移除確認',asy
   await group('甲組').getByRole('button',{name:'產生加入碼'}).click();await expect(group('甲組').locator('code')).toBeVisible();
   page.once('dialog',d=>d.dismiss());await group('乙組').getByRole('button',{name:'刪除組別'}).click();await expect(group('乙組')).toBeVisible();
   page.once('dialog',d=>d.accept());await group('乙組').getByRole('button',{name:'刪除組別'}).click();await expect(group('乙組')).toHaveCount(0);
-  await page.getByRole('button',{name:'返回教室',exact:true}).click();await expect(page.getByText('目前已建立 1 個組別，共 0 位學生')).toBeVisible();
+  await page.getByRole('button',{name:'返回教室',exact:true}).click();await expect(page.getByRole('definition')).toHaveCount(2);await expect(page.locator('.prep-metrics dd')).toHaveText(['1','0']);
   await page.getByRole('button',{name:'展開選單'}).click();
   await page.getByRole('button',{name:'我的教室',exact:true}).click();
   const room=page.getByRole('article').filter({has:page.getByRole('heading',{name:'新版分組管理',exact:true})});

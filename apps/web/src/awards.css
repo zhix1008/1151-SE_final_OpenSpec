@@ -4,36 +4,23 @@
   overflow: hidden;
   margin-block: 1rem 2rem;
   padding: clamp(1.25rem, 4vw, 3.5rem);
-  color: var(--award-paper);
+  color: var(--award-ink);
   background: var(--award-stage);
-  border-radius: 1.5rem;
+  border: 1px solid var(--league-line);
+  border-radius: var(--league-radius);
+  box-shadow: var(--card-shadow);
 }
 
-/* Two printed track curves frame the podium without covering the names. */
-.awards-stage::before, .awards-stage::after {
-  content: "";
-  pointer-events: none;
-  position: absolute;
-  z-index: -1;
-  width: 21rem;
-  height: 21rem;
-  border: 1px solid var(--award-line);
-  border-radius: 50%;
-  box-shadow: 0 0 0 .6rem var(--award-stage), 0 0 0 calc(.6rem + 1px) var(--award-line),
-    0 0 0 1.2rem var(--award-stage), 0 0 0 calc(1.2rem + 1px) var(--award-line);
-}
-.awards-stage::before { top: -18rem; left: -9rem; }
-.awards-stage::after { right: -15rem; bottom: -15rem; }
 .awards-intro { text-align: center; }
 .awards-summary { color: var(--award-muted); font-weight: 650; }
 .awards-summary span { padding-inline: .55em; }
 .awards-stage h2 {
   margin: .35rem 0;
-  color: var(--award-paper);
+  color: var(--award-ink);
   font-size: clamp(2.1rem, 5vw, 4rem);
   font-weight: 850;
 }
-.awards-message { text-align: center; color: var(--award-paper); text-wrap: balance; }
+.awards-message { text-align: center; color: var(--award-ink); text-wrap: balance; }
 .awards-stage h2:focus-visible { outline-color: var(--award-gold); }
 .awards-podium {
   display: grid;
@@ -62,21 +49,20 @@
   width: 3.6rem;
   height: 3.6rem;
   margin: 0 auto .9rem;
-  border: .2rem double var(--award-stage);
-  outline: 2px solid var(--medal);
+  border: 1px solid var(--league-line);
   border-radius: 50%;
-  background: var(--medal);
-  color: var(--award-ink);
+  background: var(--league-primary-soft);
+  color: var(--league-primary-dark);
   font: 800 2rem/1 ui-rounded, system-ui, sans-serif;
-  box-shadow: 0 .28rem 0 color-mix(in srgb, var(--medal) 42%, var(--award-ink));
+
 }
 .award-place-body {
   min-width: 0;
   padding: calc(1.2rem + var(--rise)) 1rem 1.2rem;
-  border-top: .45rem solid var(--medal);
-  border-radius: 1.1rem 1.1rem .5rem .5rem;
-  background: color-mix(in srgb, var(--medal) 24%, var(--award-paper));
-  box-shadow: inset 0 -.3rem 0 color-mix(in srgb, var(--medal) 65%, var(--award-paper));
+  border: 1px solid var(--league-line);
+  border-radius: var(--league-radius);
+  background: var(--stone-50);
+  box-shadow: var(--card-shadow);
 }
 .award-place h3 {
   margin: 0 0 .6rem;
@@ -92,17 +78,17 @@
 .award-team small { color: var(--award-ink); }
 .award-team + .award-team { margin-top: .4rem; }
 .award-score { margin-top: .55rem; font-variant-numeric: tabular-nums; }
-.award-score b { font-size: 1.35em; }
+.award-score b { font-size: 1.35em; color: var(--league-primary-dark); }
 .award-cup { display: grid; place-items: end center; height: 3.6rem; margin: 0 auto .9rem; }
-.award-trophy { width: 5.5rem; height: 4.85rem; align-self: end; filter: drop-shadow(0 3px 6px #19133766); }
+.award-trophy { width: 5.5rem; height: 4.85rem; align-self: end; filter: drop-shadow(0 2px 3px rgb(28 25 23 / 8%)); }
 .awards-podium[data-spotlight="true"] { max-width: 30rem; }
 .awards-podium[data-spotlight="true"] .award-place { padding-block-start: 0; }
 .award-controls { display: flex; justify-content: center; margin-top: 1rem; }
 .award-controls button {
-  color: var(--award-paper); background: transparent; border: 1px solid var(--award-line); margin: 0;
+  color: var(--league-on-dark); background: var(--league-primary); border: 1px solid transparent; margin: 0;
   font-size: .875rem; padding: .4rem 1rem; min-height: 44px;
 }
-.award-controls button:hover:not(:disabled) { background: var(--award-line); }
+.award-controls button:hover:not(:disabled) { background: var(--league-primary-dark); }
 .award-controls button:focus-visible { outline-color: var(--award-gold); }
 .award-confetti { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; container-type: size; }
 .award-confetti i {
@@ -146,9 +132,8 @@
   .award-trophy { width: 100%; height: auto; }
   .award-place-body {
     padding: .8rem 1rem;
-    border-top: 0;
-    border-inline-start: .35rem solid var(--medal);
-    border-radius: .75rem;
+    border: 1px solid var(--league-line);
+    border-radius: var(--league-radius);
   }
   .award-place h3, .award-score { margin: 0; }
   .award-own-result { display: grid; justify-items: center; }

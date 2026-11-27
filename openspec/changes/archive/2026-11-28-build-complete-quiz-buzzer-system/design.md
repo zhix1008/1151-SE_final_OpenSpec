@@ -2,11 +2,11 @@
 
 ## Context
 
-參見 proposal.md 的 Why。專案目前只有 OpenSpec 與技能設定，沒有應用程式、測試或既有資料庫，故此設計為從零建置，不需相容既有 API。使用者指定 React 前端、Express 後端與 PostgreSQL；前端採 TypeScript、TailwindCSS、Socket.io-client，後端亦採 TypeScript。
+本系統包含 React／TypeScript／TailwindCSS 教室介面、Express REST API、Socket.io 通知與 PostgreSQL。開發模式下前後端在本機分別執行，Docker 提供 PostgreSQL 及 pgAdmin。
 
-探索已確認整組得標、逐級降低正確題數門檻、下一題組重設門檻、老師可覆核，以及錯誤格教師補正。其餘採探索中的預設：英文忽略大小寫、5 秒冷卻、最終得標組冷卻、完成版副本及單一 Express 實例。
+活動以題組為提交、得標與冷卻單位，以小題為核對、答對分與回填單位。
 
-已檢視使用者提供的「guided notes_題組_範例.xlsx」與「guided notes_單題_範例.xlsx」：前者為 2、2、1、1 小題的四回合，後者為六個單題；都沒有答案鍵。表格題組的小題標記在 G 欄，答案位置為相鄰 H 欄；單題使用 G:H 合併區。實作時將這兩種結構製成不含私人內容的測試樣本，不依賴使用者 Downloads 的絕對路徑。
+匯入測試採用兩種學習單結構。題組範例有四個回合，各含 2、2、1、1 小題，小題標記在 G 欄，作答位置在相鄰 H 欄。單題範例有六個單題，作答位置使用 G:H 合併區。兩者皆可在沒有答案鍵的情況下匯入。
 
 ## Goals / Non-Goals
 
@@ -18,14 +18,14 @@
 
 **Non-Goals:**
 - 不提供分散式多實例競速、AI／模糊語意判分、離線排程提交或共同編輯草稿。
-- 不建立學校 SSO、課程管理、積分排行榜或原稿多人共同編輯。
+- 不建立學校 SSO、跨活動積分榜或原稿多人共同編輯。
 - 初版不回溯修改 FINALIZED 回合，避免已開始下一題後重算冷卻造成不公平。
 
 ## Decisions
 
 ### 1. 專案邊界與通訊
 
-規劃 apps/web（React）、apps/server（Express）、packages/contracts（輸入驗證與角色 DTO）、db/migrations 及 tests/fixtures。後端分為匯入、教室、提交、審核、呈現、匯出模組，使用 PostgreSQL 交易及明確 SQL 約束，避免業務正確性依賴前端狀態。
+apps/web 負責三種角色介面，apps/server 處理匯入、主持、提交、覆核與匯出。packages/contracts 提供共用契約，db/migrations 管理資料結構，tests 保存單元、PostgreSQL 整合及瀏覽器驗收案例。
 
 REST 為所有寫入的唯一通道，Socket.io 僅通知狀態變更與重連同步；相比同時允許 HTTP 與 Socket 提交，單一路徑較容易驗證排序與冪等。每次命令攜帶 requestId；主持命令另含 expectedVersion。學生提交包含 roundId 與按 questionId 對應的答案，不因他組提交導致活動版本改變而拒收。
 
@@ -45,9 +45,9 @@ Teacher / Student / Projector
 
 ### 2. 主持、加入與部署預設
 
-無校務帳號需求，初版以伺服器產生的不可猜測主持憑證建立主持工作階段；主持復原憑證只顯示給建立者。學生使用教師分發的組別加入碼及名稱換取成員工作階段，投影使用獨立唯讀憑證，均可撤銷。憑證伺服器端保存雜湊，瀏覽器使用安全 HttpOnly cookie，公開加入碼不具主持權限。老師可在準備階段建立組別，開始後不允許學生自行換組。
+教師登入與教室主持分開授權。首次設定建立管理員，管理員可新增老師、修改帳號或重設密碼；老師可用目前密碼修改自己的帳號與密碼。session_hosts 關聯教室與帳號，恢復主持時檢查所有權並發新教室憑證。教室清單支援搜尋、狀態篩選、分頁、清單／網格、查看結算及確認刪除；有效投影碼可點選複製，無有效碼時留白。
 
-初版同源部署，以 HTTPS、來源檢查及 CSRF 保護所有 cookie 授權寫入；Socket handshake 與訂閱同樣驗證角色／活動。建立活動與加入入口限流，隨機碼設到期／撤銷；上線不得把主機權杖、Google token 放入 URL、事件或日誌。此方案比建置完整帳號管理更符合一次課堂活動，但失去主持憑證無法透過電子郵件找回，操作文件須說明保管。
+組別與投影各自使用六位數字邀請碼，有效期 24 小時，老師可顯示、收起及撤銷。學生用組碼／邀請連結和姓名加入；瀏覽器用角色與學生分頁識別隔離工作階段。HttpOnly cookie、來源與 CSRF 檢查保護授權操作。分組管理可換組、移除成員及停用組別；Excel 名單先預覽再合併同名組，重複匯入保留原分組。
 
 ### 3. 匯入中介模型與映射
 
@@ -56,8 +56,9 @@ Teacher / Student / Projector
 - TXT 掃描連續至少三個底線，保留原文字符區間；Markdown 採語法樹與原始位置，排除程式碼、分隔線與跳脫內容。
 - XLSX 保留工作表、合併資訊、樣式與目標位置；Google Sheets 保留試算表與 sheetId、範圍、值及必要格式的快照。老師選擇要使用的工作表／範圍。
 - 有「題號／題目／作答」表頭時依欄位解析；合併題號下的多題建立題組。「（1）」等標記是定位提示，不能用整張表的空白儲存格推定填空。表格文字儲存格內亦掃描連續三個以上底線，依所選工作表、列、欄順序編號並保留格內區間；與結構化答案位置去重，衝突交由預覽確認。
-- 預覽可調整題組、排除誤判及確認答案位置；重複、覆蓋或模糊映射阻止啟用。未涵蓋的表格版型提供手動定位，不宣稱任意 XLSX 都能全自動辨識。
-- 所有來源保留未改寫快照，開課時凍結題目、答案鍵與映射。答案不嵌入學生可讀的原稿 DTO。
+- Google 授權返回 Drive 清單，可搜尋、貼連結或 ID，勾選工作表；省略範圍時讀取該表完整資料。題文、主要答案、可接受寫法和回填 locator 依小題 ID 綁定。預覽可增刪填空、改題文／定位；題組內拖曳或按箭頭移動小題，跨題組整組移動。儲存依畫面順序建立組序與組內序號，仍依原 locator 匯出。
+- 尚未開放任何回合時，控制台可返回準備，重新編排並確認。首次開題後凍結題目結構。答案鍵只在教師端可見。
+- 選用 AI 時後端呼叫 OpenAI Responses API，以結構化輸出檢查小題 ID。每批最多 20 題，只傳題文、識別／題組標記與教師背景。建議先進預覽；教師採用後仍須儲存。已有答案、已編修或刪除的小題受保護，未設金鑰或服務失敗時可手動填寫。
 
 採中介模型而非每種格式各自實作搶答，讓回填與審核只依賴穩定 ID。上傳預設限制 10 MiB、解壓後 50 MiB、每活動 200 小題；拒絕巨型壓縮檔及無法保留必要結構的檔案，UI 顯示具體限制。
 
@@ -66,11 +67,11 @@ Teacher / Student / Projector
 | 實體 | 關鍵資料與關係 |
 |---|---|
 | sessions、credentials | 活動生命週期、設定、版本；主持／組別／投影權限與撤銷狀態 |
-| teams、members | 活動所屬組別、成員、顯示名稱與固定組別關係 |
+| teams、members | 活動組別、匯入名單、目前歸屬、移除或停用狀態 |
 | documents、questions、question_groups | 原稿快照、hash、來源定位；題組順序與小題順序 |
 | answer_keys | 主要答案、可接受寫法、大小寫模式；未設定時為空值 |
-| rounds | 題組的某次嘗試、狀態、openAt、closeAt、cooldownTeamId、eligibleAt、版本與有效性 |
-| submissions | roundId、teamId、memberId、requestId、receivedAt、receiptSequence、rank、disqualified |
+| rounds | 題組、嘗試、狀態、開關題時間、版本；cooldowns 保存各組開題時計算的毫秒數與截止點 |
+| submissions | 原始提交組別、成員、requestId、收件時間與序號、Rank、取消資格及提交時的 member_names |
 | submission_answers | questionId、rawAnswer、normalizedAnswer、autoVerdict、finalVerdict、reviewSource |
 | adjudication_events | 覆核前後值、老師身分、原因、時間，不覆寫歷史 |
 | round_results、final_answers | 得標組、最終門檻、結果版本；每格答案、來源、學生提交參照或教師補答 |
@@ -98,45 +99,47 @@ open、submit、close 共用佇列，使用接收時的時間檢查冷卻，非�
 
 各回合從 N 降至 1 找第一個存在候選的門檻；同門檻依原始 Rank 取最早組。計算上等價於按 finalCorrectCount 降序、Rank 升序，排除零分與取消資格者。老師把某格判錯不刪除該組；明確取消資格才排除，恢復資格後重新計算。預覽候選可隨覆核變動，finalize 前不得產生冷卻。
 
-得標組正確格使用其修剪後原答案，來源 student；錯誤格取主要標準答案或教師手動補答，來源 teacher_correction。無得標組每格使用教師答案或補答，來源 teacher_no_winner。教師新補入的文字不回溯改變學生分數。全格答案就緒才可 finalize；只有這次定案的得標組成為下一回合冷卻來源。
+得標組正確格使用修剪後原答案（student），錯誤格優先教師補答、其次主要答案（teacher_correction），缺兩者時阻止定案。無得標組時，同樣優先採補答、其次主要答案（teacher_no_winner），缺答案的格子存空字串（unanswered）。老師亦可整組留白，略過所有教師答案。兩種定案都先檢查待核對格，補答與結果可在同一交易提交。
 
 ### 7. 回合、冷卻與故障恢復
 
-正常狀態為 PREPARED -> OPEN -> REVIEWING -> FINALIZED。定案後下一題的門檻重新由 N 開始，cooldownTeamId 只來自緊鄰上一個已定案題組，eligibleAt=openAt+設定秒數。伺服器以 receivedAt >= eligibleAt 允許提交，毫秒耗時始終為 receivedAt-openAt。
+正常回合依序為 PREPARED → OPEN → REVIEWING → FINALIZED。classroom/cooldown.ts 以最近最多五個已定案題組計算各組 p＝有效答對小題數／這些題組的小題總數。上一題得標冷卻 T＝基本秒數＋（上限秒數－基本秒數）×p²，上上題得標取 0.6T；同組取較長值，無得標仍占一個位置。基本／上限預設 5／8 秒，皆限 5～10 秒且上限不能低於基本值。開題時四捨五入至毫秒並保存各組 eligibleAt，receivedAt 達到截止點即可送出，耗時從開題起算。
 
 瀏覽器斷線不停止回合。Socket 事件含角色／組別投影各自的 viewVersion，避免公開全域版本洩漏其他組活動；事件缺口或重連取得同範圍快照。outbox 可能重送，客戶端依事件 ID 與版本去重。收到舊快照／事件不得回退狀態。未送出的草稿不排程自動重送；已送出且結果未知的 requestId 可以查詢或冪等重試。
 
-進程重啟時，持久化 OPEN 轉 INTERRUPTED；原 REVIEWING 保持可續審。老師可將中斷回合關閉進入審核，或作廢並建立同題組的新 attempt。新 attempt 重新開題、排序與計時，冷卻仍由上一個已定案題組決定。此為初版故障處理預設，避免在不同學生恢復時間不一致時自動繼續競速。FINALIZED 不允許重開。
+伺服器重啟時，OPEN 回合轉為 INTERRUPTED，REVIEWING 回合可繼續審核。老師可關閉中斷回合並審核現有作答，也可作廢後重開同一題組。重開時重新計時與排序，依最近兩個已定案題組的得標組別和最近最多五個已定案題組的答對率，從新的開題時間計算冷卻截止點。作廢回合不納入計算。FINALIZED 回合不能重開。
 
 ### 8. API、事件與角色畫面
 
 | 操作領域 | REST 契約方向 | 可呼叫角色 |
 |---|---|---|
-| 建立／加入 | POST /api/sessions、/api/join、/api/projector/join | 建立者／持正確組碼或投影憑證者 |
-| 匯入與準備 | POST /api/sessions/:id/imports、PUT /mapping、/groups、/answer-keys、POST /activate | 主持 |
-| 回合控制 | POST /api/rounds/:id/open、/close、/finalize、/recover | 主持 |
-| 作答 | POST /api/rounds/:id/submissions | 該活動學生 |
-| 覆核／補答 | PATCH /api/submissions/:id/verdicts、/qualification；PUT /api/rounds/:id/final-answers | 主持 |
+| 建立／加入 | POST /api/sessions、/api/teacher/rooms/:id/resume、/api/join | 已登入老師／持有效組碼或投影碼者 |
+| 匯入與準備 | 教室下的 imports、mapping、answer-keys、ai-answers、activate、return-to-preparation；Google 匯入及名單管理路由 | 主持 |
+| 回合控制 | POST /api/sessions/:id/commands，action 為 open、close、finalize 或 recover | 主持 |
+| 作答 | 同一 commands 端點，action 為 submit | 該活動學生 |
+| 覆核／補答 | 同一 commands 端點，action 為 verdict、qualification 或 supplement | 主持 |
 | 同步 | GET /api/sessions/:id/state、GET /api/requests/:requestId | 依身分縮減資料 |
 | 輸出 | POST /api/sessions/:id/exports、GET /api/exports/:id | 主持 |
 
-事件分為 round.opened／closed／finalized、team.submitted（僅該組）、projector.progress（無答案）、teacher.review.updated（僅主持）。不先廣播完整提交再靠前端隱藏。OPEN 與 REVIEWING 階段學生／投影不接收答案鍵與他組答案；FINALIZED 僅公布最終答案與來源，不公布各組錯誤原文。
+交易提交後 outbox 對相應角色／組別傳送 state.changed（eventId、viewVersion）。客戶端依權限取回快照。學生與投影開題後取得本題組題文；公開戰況只包含已送組別與耗時。答案鍵及未定案的他組答案只提供給教師。
 
-老師端依序為建立活動、匯入預覽、題組與答案設定、組別加入、控制台、審核定案、結果匯出。學生端為加入、等待、編輯、冷卻、送出確認、鎖定、審核中及結果。投影端為待開始、無劇透戰況、審核中與定案結果。所有狀態以文字搭配顏色，手機可操作且鍵盤可送出。
+備課分「匯入學習單」與「分組與名單」。老師與學生控制台分「題目」「組別排名」「題目答案」。排行榜從 FINALIZED 判定彙總，每答對一格加 1 分，在當回合答對最多且至少一題的合格組內按 Rank 給前二名 +2／+1。總積分同分並列；學生另見本組最近得分拆解。答案分題組呈現，最近定案者在前。兩分頁以深淺藍色、文字與邊框區分層級及來源。
 
-錯誤回應含穩定 code 與可讀訊息：UNAUTHORIZED、FORBIDDEN、ROUND_NOT_OPEN、COOLDOWN_ACTIVE（含 eligibleAt）、INVALID_ANSWERS（含格子）、ALREADY_SUBMITTED（僅本組結果）、VERSION_CONFLICT、REVIEW_INCOMPLETE、FINAL_ANSWER_MISSING。原始文字視為不可信輸入，以字面安全呈現，不注入 HTML。
+投影將狀態、題組及小題進度放在上方，中間放大題文，下方顯示各組提交與耗時。活動完成時三端按第三、第二、第一名依序揭曉，並列者一起公布；可跳過、重播，減少動態模式直接顯示結算。
+
+錯誤以穩定 code 與可讀訊息回應，包含 ROUND_NOT_OPEN、COOLDOWN_ACTIVE、INVALID_ANSWERS、VERSION_CONFLICT、REVIEW_INCOMPLETE、FINAL_ANSWER_MISSING、BLANK_NOT_ALLOWED。同組已送出時可回傳既有提交；網頁以字面文字呈現原始輸入。
 
 ### 9. 完成版與 CSV
 
 文字來源依原始區間由後往前替換以避免位移，Markdown 先轉義答案再加粗。XLSX／Google Sheets 根據 locator 更新答案儲存格或字串片段，保留其餘內容／格式；答案以文字寫入，不執行學生提供的公式。原工作表含公式的儲存格預設不得作為答案回填位置，須於匯入預覽改選可寫位置。
 
-表格答案以高亮及儲存格 note 標註來源，Markdown／TXT 以明確文字來源標記。Google 授權僅在老師選擇該來源時需要，保存 token 需加密並可撤銷；匯入與建立副本分別取得必要權限。完成版由匯入快照生成，避免外部原稿後續編輯悄悄變更匯出內容。
+表格答案以高亮及儲存格 note 標註來源，另依題目定位回填教師編修的題文。無獨立題目欄的文字填空只替換答案區間。Markdown／TXT 保留文字來源標記，留白以底線與未補答註記呈現。Google 權杖由後端加密保存；讀取、瀏覽 Drive 與寫入副本依操作取得授權。
 
 Google 原檔覆寫為顯式匯出模式，需預覽範圍與再次確認、檢查來源／目標指紋及相關版本。Google 外部共同編輯未必能與檢查組成原子操作，因此有競爭疑慮時提供副本，不宣稱能保證原檔合併；寫後驗證，無法確認成功時標記需核對，不盲目重試覆蓋。副本 export_jobs 使用結果版本與 requestId 去重，保存外部文件 ID；逾時先查找既有工作結果再重試。
 
 主 submissions.csv 每成功提交小題一列，包含規格列出的必要與擴充欄位。Rank 是 round attempt 內有效提交原始順位；Is_Selected 僅當該 submission 為已定案得標者時為 true；取消資格與作廢嘗試仍留存但不選中。Final_Answer／Answer_Source 表示同一 round/question 的實際最終回填，不表示該列學生答對；未定案留空。Review_Source 使用 auto／teacher／pending，Is_Correct 待核對留空。
 
-final-answers.csv 每個已定案小題一列，含來源、得標組及最終答案，解決零提交時主 CSV 無列卻仍有教師答案的情況。Answer_Source 固定為 student／teacher_correction／teacher_no_winner。匯出採 UTF-8、標準 CSV quoting；可能形成公式的文字及原本以前置單引號開頭者加一個單引號，匯出說明規定移除恰一個保護單引號以還原，資料庫不存保護字元。
+作答表在 Team_ID 後依序放 Question_Number、Team_Name、Team_Members；最終答案表在 Winning_Team_ID 後放 Question_Number、Winning_Team_Name、Winning_Team_Members。題號由題組與小題 ordinal 產生，例「題組 2 · 小題 1」。提交時保存有效成員姓名快照，匯出以頓號連接；舊提交缺快照時由匯出當下名單補足。無得標組仍保留題號、空組別欄與實際答案來源。四種來源為 student、teacher_correction、teacher_no_winner、unanswered。兩份表皆使用 UTF-8 BOM、CSV 引號與可逆的公式前綴保護。
 
 ### 10. 驗收與運作基線
 
@@ -156,7 +159,7 @@ final-answers.csv 每個已定案小題一列，含來源、得標組及最終�
 
 ## Migration Plan
 
-1. 建立前後端、資料庫及環境變數範例；鎖定實作時選定的套件版本，新增 Google OAuth callback、加密金鑰及持久檔案儲存設定。
+1. 在專案根目錄設定本機環境，啟動 PostgreSQL、執行 npm run db:migrate，再啟動前後端。008～012 涵蓋老師帳號、教室管理、題文與名單；013 支援未補答，014 保存各組冷卻，015 增加提交時組員快照。
 2. 在全新 PostgreSQL 套用 migration，啟動單一命令處理者、快照／outbox 與匯出工作處理，驗證健康檢查。
 3. 以測試活動走完兩份版型、三角色、審核降門檻、教師補正及全部匯出流程；完成限流、權限、重啟恢復與 50 連線基線測試。
 4. 部署前備份資料庫與原稿儲存，先以測試教室確認 Google 授權與副本輸出，再開放課堂使用。
@@ -164,4 +167,4 @@ final-answers.csv 每個已定案小題一列，含來源、得標組及最終�
 
 ## Open Questions
 
-無阻擋規劃的行為問題。正式部署網域、Google OAuth 專案識別與測試帳號為部署輸入，於實作整合階段配置，不改變上述規格。
+部署網域、Google OAuth 用戶端及授權回呼網址由各部署環境設定。

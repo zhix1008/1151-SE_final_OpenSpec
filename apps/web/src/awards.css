@@ -4,23 +4,30 @@
   overflow: hidden;
   margin-block: 1rem 2rem;
   padding: clamp(1.25rem, 4vw, 3.5rem);
-  color: var(--award-ink);
-  background: var(--award-stage);
-  border: 1px solid var(--league-line);
+  color: var(--award-stage-ink);
+  background-color: var(--award-stage);
+  border: 1px solid var(--league-primary-dark);
   border-radius: var(--league-radius);
   box-shadow: var(--card-shadow);
 }
 
+.awards-stage::before, .awards-stage::after {
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+  width: clamp(11rem, 24%, 19rem); aspect-ratio: 1; border-radius: 50%;
+  border: 5px double var(--award-line); outline: 1px solid var(--award-line); outline-offset: 7px;
+}
+.awards-stage::before { top: 0; left: 0; transform: translate(-50%, -73%); }
+.awards-stage::after { bottom: 0; right: 0; transform: translate(63%, 65%); }
 .awards-intro { text-align: center; }
 .awards-summary { color: var(--award-muted); font-weight: 650; }
 .awards-summary span { padding-inline: .55em; }
 .awards-stage h2 {
   margin: .35rem 0;
-  color: var(--award-ink);
+  color: var(--award-stage-ink);
   font-size: clamp(2.1rem, 5vw, 4rem);
   font-weight: 850;
 }
-.awards-message { text-align: center; color: var(--award-ink); text-wrap: balance; }
+.awards-message { text-align: center; color: var(--award-stage-ink); text-wrap: balance; }
 .awards-stage h2:focus-visible { outline-color: var(--award-gold); }
 .awards-podium {
   display: grid;
@@ -34,9 +41,9 @@
 }
 .awards-podium[data-places="1"] { max-width: 32rem; }
 .awards-podium[data-places="2"] { max-width: 44rem; }
-.award-gold { --medal: var(--award-gold); --rise: 2rem; }
-.award-silver { --medal: var(--award-silver); --rise: 1rem; }
-.award-bronze { --medal: var(--award-bronze); --rise: 0rem; }
+.award-gold { --medal: var(--award-gold); --podium-face: var(--award-gold-surface); --rise: 2rem; }
+.award-silver { --medal: var(--award-silver); --podium-face: var(--award-silver-surface); --rise: 1rem; }
+.award-bronze { --medal: var(--award-bronze); --podium-face: var(--award-bronze-surface); --rise: 0rem; }
 .award-place {
   min-width: 0;
   text-align: center;
@@ -49,20 +56,22 @@
   width: 3.6rem;
   height: 3.6rem;
   margin: 0 auto .9rem;
-  border: 1px solid var(--league-line);
+  border: 4px double var(--award-ink);
   border-radius: 50%;
-  background: var(--league-primary-soft);
-  color: var(--league-primary-dark);
+  background: linear-gradient(135deg, var(--podium-face), var(--medal));
+  box-shadow: 0 3px 0 var(--medal);
+  color: var(--award-ink);
   font: 800 2rem/1 ui-rounded, system-ui, sans-serif;
 
 }
 .award-place-body {
   min-width: 0;
   padding: calc(1.2rem + var(--rise)) 1rem 1.2rem;
-  border: 1px solid var(--league-line);
-  border-radius: var(--league-radius);
-  background: var(--stone-50);
-  box-shadow: var(--card-shadow);
+  border-block: .35rem solid var(--medal);
+  border-radius: var(--league-radius) var(--league-radius) .5rem .5rem;
+  background-color: var(--podium-face);
+  background-image: linear-gradient(145deg, color-mix(in srgb, var(--podium-face), white 47%), transparent);
+  box-shadow: 0 .35rem .8rem rgb(13 46 107 / 16%);
 }
 .award-place h3 {
   margin: 0 0 .6rem;
@@ -78,17 +87,17 @@
 .award-team small { color: var(--award-ink); }
 .award-team + .award-team { margin-top: .4rem; }
 .award-score { margin-top: .55rem; font-variant-numeric: tabular-nums; }
-.award-score b { font-size: 1.35em; color: var(--league-primary-dark); }
+.award-score b { font-size: 1.35em; color: var(--award-ink); }
 .award-cup { display: grid; place-items: end center; height: 3.6rem; margin: 0 auto .9rem; }
-.award-trophy { width: 5.5rem; height: 4.85rem; align-self: end; filter: drop-shadow(0 2px 3px rgb(28 25 23 / 8%)); }
+.award-trophy { width: 5.5rem; height: 4.85rem; align-self: end; filter: drop-shadow(0 .2rem .22rem rgb(13 46 107 / 24%)); }
 .awards-podium[data-spotlight="true"] { max-width: 30rem; }
 .awards-podium[data-spotlight="true"] .award-place { padding-block-start: 0; }
 .award-controls { display: flex; justify-content: center; margin-top: 1rem; }
 .award-controls button {
-  color: var(--league-on-dark); background: var(--league-primary); border: 1px solid transparent; margin: 0;
+  color: var(--award-stage-ink); background: transparent; border: 1px solid var(--award-muted); margin: 0;
   font-size: .875rem; padding: .4rem 1rem; min-height: 44px;
 }
-.award-controls button:hover:not(:disabled) { background: var(--league-primary-dark); }
+.award-controls button:hover:not(:disabled) { color: var(--league-primary-dark); background: var(--award-stage-ink); }
 .award-controls button:focus-visible { outline-color: var(--award-gold); }
 .award-confetti { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; container-type: size; }
 .award-confetti i {
@@ -97,6 +106,8 @@
 }
 .award-confetti i:nth-child(3n) { background: var(--award-silver); width: .48rem; height: .48rem; }
 .award-confetti i:nth-child(3n + 1) { background: var(--award-bronze); }
+.award-confetti i:nth-child(5n) { background: var(--confetti-mint); }
+.award-confetti i:nth-child(5n + 2) { background: var(--confetti-pink); }
 .award-own-result {
   display: flex;
   justify-content: center;
@@ -108,7 +119,7 @@
   border-top: 1px solid var(--award-line);
   text-align: center;
 }
-.award-own-result strong { color: var(--award-gold); overflow-wrap: anywhere; }
+.award-own-result strong { color: var(--trophy-highlight); overflow-wrap: anywhere; }
 .projector .award-team strong { font-size: clamp(2rem, 4vw, 4rem); }
 .projector .award-score { font-size: clamp(1.15rem, 2vw, 2rem); }
 
@@ -132,8 +143,8 @@
   .award-trophy { width: 100%; height: auto; }
   .award-place-body {
     padding: .8rem 1rem;
-    border: 1px solid var(--league-line);
-    border-radius: var(--league-radius);
+    border: 0; border-inline-start: .35rem solid var(--medal);
+    border-radius: .65rem;
   }
   .award-place h3, .award-score { margin: 0; }
   .award-own-result { display: grid; justify-items: center; }

@@ -12,13 +12,17 @@ test('老師修改與新增的題目會連同最終答案寫回 XLSX 原欄位',
  await page.getByRole('button',{name:'匯入選定工作表'}).click();
  await page.getByLabel('第 1 筆題目',{exact:true}).fill('修改後題目');await page.getByLabel('主要標準答案（可留空）').fill('答案一');
  await page.getByRole('button',{name:'手動新增填空'}).click();
- const manual=page.locator('.question-edit').filter({has:page.getByLabel('第 2 筆題目',{exact:true})});
+ const manualId=await page.getByLabel('第 2 筆題目',{exact:true}).getAttribute('id');
+ const manual=page.locator('.question-edit').filter({has:page.locator('#'+manualId)});
  await manual.getByLabel('第 2 筆題目',{exact:true}).fill('手動新增題目');await manual.getByLabel('主要標準答案（可留空）').fill('答案二');
  await manual.getByLabel('儲存格（合併區左上角）',{exact:true}).fill('C3');await manual.getByLabel('題目儲存格（可留空自動辨識）').fill('B3');
+ await manual.getByLabel('拖曳第 2 筆題目').dragTo(page.getByLabel('拖曳第 1 筆題目'));
+ await expect(page.getByLabel('第 1 筆題目',{exact:true})).toHaveValue('手動新增題目');
  await page.getByRole('button',{name:'儲存設定並確認預覽'}).click();await expect(page.getByText('設定已儲存，預覽已確認。')).toBeVisible();await page.reload();
  await manual.getByText('回填位置與可接受寫法').click();await expect(manual.getByLabel('題目儲存格（可留空自動辨識）')).toHaveValue('B3');
  await page.getByRole('button',{name:'進入開題'}).click();
  for(let i=0;i<2;i++){
+  await expect(page.locator('.round-prompts .question-text')).toHaveText(i===0?'手動新增題目':'修改後題目');
   await page.getByRole('button',{name:'開放搶答'}).click();await page.getByRole('button',{name:'結束搶答，開始審核'}).click();await page.getByRole('button',{name:'確認定案'}).click();
  }
  await expect(page.getByText('活動完成 · 老師')).toBeVisible();
@@ -50,6 +54,7 @@ test('中文 XLSX 檔名正確，手動新增可儲存、排序、確認及刪�
  await manual.getByLabel('起始位置（從 0 起算）').fill('0');await manual.getByLabel('結束位置（不含）').fill('5');
  await manual.getByLabel('主要標準答案（可留空）').fill('標準答案');
  await manual.getByLabel('其他可接受寫法（每行一個）').fill('別名');
+ await manual.getByRole('button',{name:'上移第 3 筆題目'}).click();
  await confirm.click();await expect(page.getByText('設定已儲存，預覽已確認。')).toBeVisible();
  expect(await page.getByLabel('小題標號').evaluateAll(nodes=>nodes.map(n=>(n as HTMLInputElement).value))).toEqual(['1','1','1']);
  await page.reload();await expect(page.getByText(name+' · 3 小題 · 已確認')).toBeVisible();

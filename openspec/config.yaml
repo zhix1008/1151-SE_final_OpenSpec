@@ -1,9 +1,21 @@
 schema: spec-driven
 
 context: |
-  Language: zh-TW
-  All artifacts must be written in zh-TW.
-  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+  專案與用語
+  - Guided Notes 課堂即時搶答系統供老師主持、學生分組作答與教室投影使用。老師可從 Google Sheets、XLSX、Markdown 或 TXT 匯入學習單，確認題組與答案後逐回合開題、審核、定案及匯出。
+  - OpenSpec 文件與使用者介面採繁體中文（zh-TW）。保留 OpenSpec 英文結構標題、SHALL／MUST 及 WHEN／THEN 關鍵字。功能規則與驗收情境以 openspec/specs/ 下的主規格為準。
+
+  技術堆疊與目錄
+  - 使用 npm workspaces、Node.js 22 以上、ES modules 及嚴格模式 TypeScript。apps/web 是 React、Vite、Tailwind CSS 與 Socket.IO Client 前端，apps/server 是 Express、Socket.IO 與 Zod 後端，兩端的共用型別與契約放在 packages/contracts。
+  - PostgreSQL 17 儲存教室、作答與定案結果。後端透過 pg 執行 SQL，資料庫結構變更放在 db/migrations/ 的編號 SQL 檔。
+  - ExcelJS 處理 XLSX 學習單及分組名單。Google OAuth、Drive／Sheets API 和選用的 OpenAI 標準答案建議由後端處理，AI 建議須經教師採用並儲存。
+
+  課堂與開發慣例
+  - 搶答與主持命令走 REST，由單一 Express 實例依教室排序。順位以伺服器收件時間為準，同時間依收件序號決定。Socket.IO 通知狀態更新，前端依角色取得最新快照。
+  - 題組是提交與得標單位，小題是判分及回填單位。每組每回合只能成功送出一次。調整題序時保留小題 ID 與原稿回填位置，顯示題號可重新編排。
+  - 學生開題後只看本組當回合作答。投影可顯示題文、各組送出狀態與耗時，定案後才公布答案。排名採已定案積分。
+  - 本機以 Docker Compose 啟動 PostgreSQL 與 pgAdmin，前後端在主機執行。在根目錄依序使用 npm run db:start、npm run db:migrate、npm run dev。設定範例放在 .env.example，實際憑證放在未納入版控的 .env。
+  - npm run check 依序執行型別檢查、建置、Vitest 單元測試、PostgreSQL 整合測試及 Playwright 端到端測試。資料庫測試使用 TEST_DATABASE_URL 與隔離的 schema。
 
 # Per-artifact rules (optional)
 # Add custom rules for specific artifacts.

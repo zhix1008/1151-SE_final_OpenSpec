@@ -1,10 +1,11 @@
+import { ClassroomTabs } from './classroom-tabs';
 import { AIAnswers } from './ai-answers';
 import { applySuggestions } from './ai-answer-draft';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { api } from './api';
 import { GoogleImport } from './google-import';
 import type { Actions } from './main';
-import { orderedQuestions, renumberQuestions } from './preparation-input';
+import { moveQuestions, renumberQuestions, validateQuestions } from './preparation-input';
 import './league-preparation.css';
 
 export function Preparation({
@@ -24,8 +25,13 @@ export function Preparation({
   refresh: () => Promise<void>;
   googleReturn: string | null;
 }) {
+  const [tab, setTab] = useState(0);
   const [doc, setDoc] = useState<any>(null);
   const [questions, setQuestions] = useState<any[]>([]);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [targetId, setTargetId] = useState<string | null>(null);
+  const dragPoint = useRef<{x: number; y: number} | null>(null);
+  const [moveNotice, setMoveNotice] = useState('');
   const [codes, setCodes] = useState<{ name: string; code: string; teamId?: string; collapsed?: boolean }[]>([]);
   const [copiedCode, setCopiedCode] = useState('');
   const [manualCopy, setManualCopy] = useState('');
@@ -127,17 +133,59 @@ export function Preparation({
     dirty();
   }
 
+  function move(from: number, to: number) {
+    if (busy) return;
+    const next = moveQuestions(questions, from, to);
+    if (next === questions) return;
+    setQuestions(next);
+    const position = next.findIndex(q => q.id === questions[from].id) + 1;
+    setMoveNotice('原第 ' + (from + 1) + ' 筆題目已移至第 ' + position + ' 筆。');
+    dirty();
+  }
+
+  function endDrag() {
+    dragPoint.current = null;
+    setDragId(null);
+    setTargetId(null);
+  }
+
+  function dropOn(id: string | null) {
+    if (dragId && id) move(questions.findIndex(q => q.id === dragId), questions.findIndex(q => q.id === id));
+    endDrag();
+  }
+
+  function questionAt(x: number, y: number) {
+    return document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-question-id]')?.dataset.questionId ?? null;
+  }
+
+  useEffect(() => {
+    if (!dragId) return;
+    let frame: number;
+    function followPointer() {
+      const point = dragPoint.current;
+      if (point) {
+        const edge = 64;
+        const offset = point.y < edge ? point.y - edge : Math.max(0, point.y - window.innerHeight + edge);
+        if (offset) window.scrollBy(0, Math.sign(offset) * Math.min(18,Math.ceil(Math.abs(offset)/3)));
+        setTargetId(questionAt(point.x,point.y));
+      }
+      frame = requestAnimationFrame(followPointer);
+    }
+    frame = requestAnimationFrame(followPointer);
+    return () => cancelAnimationFrame(frame);
+  }, [dragId]);
+
   async function save(confirm: boolean) {
     setSaveError('');
     setSaved('');
     try {
-      const ordered = orderedQuestions(questions, doc);
+      validateQuestions(questions);
       const result = await api(
         base + '/mapping',
         {
           documentId: doc.id,
-          questions: ordered,
-          keys: ordered.map(q => ({
+          questions,
+          keys: questions.map(q => ({
             questionId: q.id,
             primaryAnswer: q.primary?.trim() || null,
             accepted: (q.accepted ?? '')
@@ -163,7 +211,7 @@ export function Preparation({
 
   return (
     <div className="league-prep">
-      <section className="prep-stations">
+      <ClassroomTabs label="備課步驟" labels={['1. 匯入學習單', '2. 分組與名單']} selected={tab} onSelect={setTab} panels={[<>
         <div className="card prep-station" data-panel="rooms">
           <h3 className="prep-heading"><span className="prep-step">1</span>匯入學習單</h3>
           <p>TXT、Markdown 或 XLSX，最多 10 MiB、200 個填空。</p>
@@ -221,86 +269,11 @@ export function Preparation({
           />
         </div>
 
-        <div className="card prep-station preparation-groups" data-panel="groups">
-          <h3 className="prep-heading"><span className="prep-step">2</span>分組與名單</h3>
-          <dl className="prep-metrics" aria-label="分組摘要">
-            <div><dt>個組別</dt><dd>{state.teams.length}</dd></div>
-            <div><dt>位學生</dt><dd>{studentCount ?? '—'}</dd></div>
-          </dl>
-          <p className="subtitle">新增組別、匯入名單與分享組碼，統一在分組管理完成。</p>
-          <button className="secondary" onClick={openGroups}>
-            管理分組與名單
-          </button>
-          <button
-            className="secondary"
-            disabled={busy}
-            onClick={() =>
-              void run(async () => {
-                const value = await api(base + '/projector', {});
-                setCodes(c => [...c, { name: '投影', code: value.code }]);
-              })
-            }
-          >
-            產生投影加入碼
-          </button>
-          {codes
-            .filter(c => !c.teamId)
-            .map(c => (
-              <section className="projector-invite" key={c.code} aria-label="投影加入碼" data-expanded={!c.collapsed}>
-                <div className="projector-invite-heading">
-                  <div className="projector-invite-title">
-                    <strong>投影加入碼</strong>
-                    {c.collapsed && <p>供投影裝置輸入並開啟教室畫面</p>}
-                  </div>
-                  <button
-                    type="button"
-                    className={c.collapsed ? 'projector-reveal' : 'projector-collapse'}
-                    aria-expanded={!c.collapsed}
-                    aria-controls={'projector-code-' + c.code}
-                    disabled={busy}
-                    onClick={() => {
-                      setCopiedCode('');setManualCopy('');
-                      setCodes(current =>
-                        current.map(item => (item.code === c.code ? { ...item, collapsed: !item.collapsed } : item))
-                      );
-                    }}
-                  >
-                    {c.collapsed ? '顯示加入碼' : '收起加入碼'}
-                  </button>
-                </div>
-                <div id={'projector-code-' + c.code} hidden={!!c.collapsed}>
-                  <div className="projector-invite-number-row">
-                    <code className="projector-invite-number">{c.code}</code>
-                    <button type="button" className="projector-copy" disabled={busy} aria-live="polite" onClick={async()=>{
-                      try{await navigator.clipboard.writeText(c.code);setCopiedCode(c.code);setManualCopy('');}
-                      catch{setManualCopy(c.code);}
-                    }}>{copiedCode === c.code ? '已複製' : '複製'}</button>
-                  </div>
-                  {manualCopy === c.code && <label className="projector-manual-copy">手動複製投影加入碼<input readOnly value={c.code} onFocus={e=>e.currentTarget.select()}/></label>}
-                  <div className="projector-invite-actions">
-                    <button
-                      type="button"
-                      className="projector-revoke"
-                      disabled={busy}
-                      onClick={() =>
-                        void run(async () => {
-                          await api(base + '/codes/revoke', { code: c.code });
-                          setCodes(v => v.filter(x => x.code !== c.code));
-                        })
-                      }
-                    >
-                      撤銷此加入碼
-                    </button>
-                  </div>
-                </div>
-              </section>
-            ))}
-        </div>
-      </section>
+
 
       {doc && (
         <section id="review-questions" className="card prep-review" data-panel="classroom" tabIndex={-1}>
-          <h3 className="prep-heading"><span className="prep-step">3</span>確認題組與答案位置</h3>
+          <h3 className="prep-heading"><span className="prep-step">2</span>確認題組與答案位置</h3>
           <div className="prep-document">
             <strong>{doc.name}</strong>{' · '}<span>{questions.length} 小題</span>{' · '}
             <span className="prep-document-state" data-confirmed={!!doc.confirmed}>{doc.confirmed ? '已確認' : '尚未確認'}</span>
@@ -325,10 +298,32 @@ export function Preparation({
               return result.count;
             }}
           /></details>
+          {questions.length > 1 && <p className="field-hint">拖曳「排序」或使用上下箭頭調整出題順序。同題組可調整小題順序，跨題組會整組移動。</p>}
+          <span role="status" className="sr-only">{moveNotice}</span>
           {questions.map((q, index) => (
-            <div className="question-edit" key={q.id}>
+            <div className="question-edit" key={q.id} data-question-id={q.id} data-drop-target={targetId === q.id && dragId !== q.id}>
               <div className="prep-question-heading">
                 <label htmlFor={'question-text-' + q.id}>第 {index + 1} 筆題目</label>
+                {questions.length > 1 && <div className="prep-sort-tools">
+                  <span className="prep-sort-handle" aria-label={'拖曳第 ' + (index + 1) + ' 筆題目'}
+                    onPointerDown={event => {
+                      if (busy || !event.isPrimary || event.button !== 0) return;
+                      event.preventDefault();
+                      event.currentTarget.setPointerCapture(event.pointerId);
+                      setDragId(q.id);
+                    }}
+                    onPointerMove={event => {
+                      if (event.isPrimary && dragId === q.id) dragPoint.current = {x:event.clientX,y:event.clientY};
+                    }}
+                    onLostPointerCapture={endDrag}
+                    onPointerUp={event => {
+                      if (event.isPrimary && dragId === q.id) dropOn(questionAt(event.clientX, event.clientY));
+                    }}><span aria-hidden="true">⠿</span> 排序</span>
+                  <button type="button" className="secondary" aria-label={'上移第 ' + (index + 1) + ' 筆題目'}
+                    disabled={busy || index === 0} onClick={() => move(index,index-1)}>↑</button>
+                  <button type="button" className="secondary" aria-label={'下移第 ' + (index + 1) + ' 筆題目'}
+                    disabled={busy || index === questions.length-1} onClick={() => move(index,index+1)}>↓</button>
+                </div>}
                 <button
                 type="button"
                 className="secondary"
@@ -367,7 +362,7 @@ export function Preparation({
               </div>
               <details open={q.manual || undefined}>
                 <summary>回填位置與可接受寫法</summary>
-                <p>請指定原學習單的答案位置；儲存時會依原稿位置排序，不會自動修改學習單內容。</p>
+                <p>請指定原學習單的答案位置。調整出題順序後，答案仍會寫回這個位置。</p>
                 <LocatorEditor locator={q.locator} update={locator => update(index, { locator })} />
                 <label>
                   其他可接受寫法（每行一個）
@@ -482,6 +477,83 @@ export function Preparation({
           </form>
         </section>
       )}
+      </>,
+        <div className="card prep-station preparation-groups" data-panel="groups">
+          <h3 className="prep-heading"><span className="prep-step">1</span>分組與名單</h3>
+          <dl className="prep-metrics" aria-label="分組摘要">
+            <div><dt>個組別</dt><dd>{state.teams.length}</dd></div>
+            <div><dt>位學生</dt><dd>{studentCount ?? '—'}</dd></div>
+          </dl>
+          <p className="subtitle">新增組別、匯入名單與分享組碼，統一在分組管理完成。</p>
+          <button className="secondary" onClick={openGroups}>
+            管理分組與名單
+          </button>
+          <button
+            className="secondary"
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                const value = await api(base + '/projector', {});
+                setCodes(c => [...c, { name: '投影', code: value.code }]);
+              })
+            }
+          >
+            產生投影加入碼
+          </button>
+          {codes
+            .filter(c => !c.teamId)
+            .map(c => (
+              <section className="projector-invite" key={c.code} aria-label="投影加入碼" data-expanded={!c.collapsed}>
+                <div className="projector-invite-heading">
+                  <div className="projector-invite-title">
+                    <strong>投影加入碼</strong>
+                    {c.collapsed && <p>供投影裝置輸入並開啟教室畫面</p>}
+                  </div>
+                  <button
+                    type="button"
+                    className={c.collapsed ? 'projector-reveal' : 'projector-collapse'}
+                    aria-expanded={!c.collapsed}
+                    aria-controls={'projector-code-' + c.code}
+                    disabled={busy}
+                    onClick={() => {
+                      setCopiedCode('');setManualCopy('');
+                      setCodes(current =>
+                        current.map(item => (item.code === c.code ? { ...item, collapsed: !item.collapsed } : item))
+                      );
+                    }}
+                  >
+                    {c.collapsed ? '顯示加入碼' : '收起加入碼'}
+                  </button>
+                </div>
+                <div id={'projector-code-' + c.code} hidden={!!c.collapsed}>
+                  <div className="projector-invite-number-row">
+                    <code className="projector-invite-number">{c.code}</code>
+                    <button type="button" className="projector-copy" disabled={busy} aria-live="polite" onClick={async()=>{
+                      try{await navigator.clipboard.writeText(c.code);setCopiedCode(c.code);setManualCopy('');}
+                      catch{setManualCopy(c.code);}
+                    }}>{copiedCode === c.code ? '已複製' : '複製'}</button>
+                  </div>
+                  {manualCopy === c.code && <label className="projector-manual-copy">手動複製投影加入碼<input readOnly value={c.code} onFocus={e=>e.currentTarget.select()}/></label>}
+                  <div className="projector-invite-actions">
+                    <button
+                      type="button"
+                      className="projector-revoke"
+                      disabled={busy}
+                      onClick={() =>
+                        void run(async () => {
+                          await api(base + '/codes/revoke', { code: c.code });
+                          setCodes(v => v.filter(x => x.code !== c.code));
+                        })
+                      }
+                    >
+                      撤銷此加入碼
+                    </button>
+                  </div>
+                </div>
+              </section>
+            ))}
+        </div>
+      ]}/>
       <div className="activation-bar prep-activation" data-ready={!!doc?.confirmed}>
         <div>
           <strong>開題控制台</strong>

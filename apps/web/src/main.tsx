@@ -12,7 +12,7 @@ import { GroupManagement } from './group-management';
 import { Preparation } from './prepare';
 import { LiveClassroom } from './live-classroom';
 import { ActivityResults } from './activity-results';
-import { QuestionText } from './question-text';
+import { FinalAnswers } from './final-answers';
 import {QuestionProgress,Leaderboard} from './classroom-summary';
 import {ConnectionStatus,Icon} from './ui';
 import {GoogleExport} from './google-export';
@@ -129,17 +129,8 @@ function App(){
   }
  },[viewingAwards,state?.sessionId]);
  const roundDetails=who&&state&&<>
- {state.status!=='PREPARED'&&(completed||who.role!=='projector')&&state.leaderboard&&<div id="settlement-ranking"><Leaderboard rows={state.leaderboard} progress={state.progress} teamId={who.role==='student'?who.team_id:undefined}/></div>}
- {!!state.results?.length&&<section className="card final-answers" id="settlement-answers">
-   <h3>已定案答案</h3>
-   <div className="grid results">{state.results.map((r:any)=><article key={r.round_id+r.question_id}>
-     <small>題組 {r.label} · 小題 {r.question_label}</small>
-     {who.role!=='projector'&&<QuestionText prompt={r.prompt}/>}
-     <p className="answer">{r.source==='unanswered'?'（留白）':r.answer}</p>
-     <p>{{student:'學生答案',teacher_correction:'教師補正',teacher_no_winner:'教師提供答案（無組別答對）',unanswered:'未補答（無組別答對）'}[r.source as string]}</p>
-     <small>{r.winning_team?'得標組：'+r.winning_team:'無組別得標'}</small>
-   </article>)}</div>
- </section>}
+ {completed&&state.leaderboard&&<div id="settlement-ranking"><Leaderboard rows={state.leaderboard} progress={state.progress} teamId={who.role==='student'?who.team_id:undefined}/></div>}
+ {(completed||who.role==='projector')&&!!state.results?.length&&<FinalAnswers results={state.results} showPrompts={who.role!=='projector'} id="settlement-answers"/>}
  {who.role==='teacher'&&<section className="card export-panel" id="settlement-export">
    <h3>活動結果匯出</h3><p>{completed?'完整結果':'活動尚未完成，匯出會標記為部分結果。'}</p>
    <div className="toolbar">{[['notes','完成版學習單'],['submissions','作答紀錄 CSV'],['final-answers','最終答案 CSV']]
@@ -182,7 +173,7 @@ function App(){
    {roundDetails}
  </ActivityResults></div> : who.role==='teacher'&&state.status==='PREPARED'
    ? <Preparation openGroups={()=>navigate('groups')} onDraftChange={setPrepModified} who={who} state={state} busy={busy} run={run} refresh={refresh} googleReturn={googleReturn}/>
-   : <LiveClassroom who={who} state={state} online={online} busy={busy} run={run} command={command} refresh={refresh}/>}
+   : <LiveClassroom key={state.round?.id} who={who} state={state} online={online} busy={busy} run={run} command={command} refresh={refresh}/>}
  {!completed&&roundDetails}</div>}
  {who&&who.role!=='student'&&!content&&<footer>依伺服器收到完整作答的時間排序 · 每組每回合僅一次有效提交</footer>}</div></main>;
 }

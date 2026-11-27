@@ -424,6 +424,36 @@ it('五十位組員競速：各組唯一、原始順位、角色通知與收件�
   expect(Math.max(memberMs,projectorMs)).toBeLessThanOrEqual(1000);
  }finally{await stop();for(const s of sockets)s.disconnect();await io.close();await f.db.close();}
 },60000);
+it('兩份 CSV 在組別 ID 後列出課堂題號、組名及送出時的組員',async()=>{
+ const f=await classroom(1,2,2);
+ try{
+  const download=async(format:string)=>{
+   const job=await f.post('/exports',{format,requestId:randomUUID()}).expect(201);
+   return (await f.host.get('/api/exports/'+job.body.id).expect(200)).text.trim().split('\r\n');
+  };
+  await f.command('open');
+  const {round}=await f.state();
+  const answers=Object.fromEntries(round.questions.map((q:any)=>[q.id,'yes']));
+  await f.submit(0,0,round.id,answers).expect(200);
+  await f.submit(1,0,round.id,answers).expect(200);
+  await f.host.patch(f.base+'/members/'+f.teams[0].members[1].who.member_id)
+   .set('Origin',origin).set('X-CSRF-Token',f.h.csrf).send({teamId:f.teams[1].teamId}).expect(200);
+  await f.command('close');await f.command('finalize');
+  const submissions=await download('submissions'),finals=await download('final-answers');
+  expect(submissions[0]).toContain('"Team_ID","Question_Number","Team_Name","Team_Members","Submitted_Answer"');
+  expect(finals[0]).toContain('"Winning_Team_ID","Question_Number","Winning_Team_Name","Winning_Team_Members","Final_Answer"');
+  expect(submissions).toHaveLength(7);expect(finals).toHaveLength(4);
+  for(let i=1;i<=3;i++){
+   const winner='"'+f.teams[0].teamId+'","題組 1 · 小題 '+i+'","A","A0、A1"';
+   expect(finals[i]).toContain(winner);expect(submissions[i]).toContain(winner);
+   expect(submissions[i+3]).toContain('"'+f.teams[1].teamId+'","題組 1 · 小題 '+i+'","B","B0、B1"');
+  }
+  // Older submissions predate the roster snapshot.
+  await f.db.pool.query('UPDATE submissions SET member_names=NULL WHERE team_id=$1',[f.teams[0].teamId]);
+  expect((await download('final-answers'))[1]).toContain('"題組 1 · 小題 1","A","A0"');
+ }finally{await f.db.close();}
+});
+
 it('主 CSV 保留待核對、作廢與取消資格；零提交保存在最終答案表，下載只限老師',async()=>{
  const f=await classroom(1);
  try{
@@ -460,7 +490,7 @@ it('主 CSV 保留待核對、作廢與取消資格；零提交保存在最終�
     const job=await zero.post('/exports',{format,requestId:randomUUID()});
     const text=(await zero.host.get('/api/exports/'+job.body.id)).text;
     expect(text.trim().split('\r\n')).toHaveLength(count);
-    if(format==='final-answers')expect(text).toContain('"","yes","teacher_no_winner"');
+    if(format==='final-answers')expect(text).toContain('"","題組 1 · 小題 1","","","yes","teacher_no_winner"');
    }
   }finally{await zero.db.close();}
  }finally{await f.db.close();}

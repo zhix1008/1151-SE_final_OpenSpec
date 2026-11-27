@@ -33,9 +33,13 @@ export function hostedRooms(pool:pg.Pool){
  const router=Router();
  router.get('/teacher/rooms',async(req,res)=>{
   const account=await requireTeacherLogin(pool,req.cookies?.[teacherCookie]);
-  const result=await pool.query(`SELECT s.id,s.title,s.status,s.created_at FROM sessions s JOIN session_hosts h ON h.session_id=s.id
+  const result=await pool.query(`SELECT s.id,s.title,s.status,s.created_at,code.id AS code_id,code.expires_at AS projector_expires_at
+   FROM sessions s JOIN session_hosts h ON h.session_id=s.id
+   LEFT JOIN LATERAL (SELECT a.id,a.expires_at FROM access_codes a
+    WHERE a.session_id=s.id AND a.role='projector' AND a.redisplayable AND a.revoked_at IS NULL AND a.expires_at>now()
+    ORDER BY a.expires_at DESC,a.id LIMIT 1) code ON true
    WHERE h.account_id=$1 ORDER BY s.created_at DESC,s.id`,[account.id]);
-  res.set('Cache-Control','no-store').json(result.rows);
+  res.set('Cache-Control','no-store').json(result.rows.map(({code_id,...room})=>({...room,projector_code:code_id?shortCode(code_id):null})));
  });
  router.delete('/teacher/rooms/:id',async(req,res)=>{
   const account=await requireTeacherLogin(pool,req.cookies?.[teacherCookie]);

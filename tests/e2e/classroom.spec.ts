@@ -18,6 +18,7 @@ test('同一瀏覽器的不同組分頁、同組雙裝置與投影維持各自�
   await teacher.getByLabel('第 1 筆題目',{exact:true}).fill(firstPrompt);
   const groups=teacher.getByLabel('題組',{exact:true}),keys=teacher.getByLabel('主要標準答案（可留空）');
   for(let i=0;i<7;i++){await groups.nth(i).fill(i<3?'1':i<6?'2':'3');await keys.nth(i).fill('yes');}
+  await teacher.getByRole('tab',{name:'2. 分組與名單',exact:true}).click();
   await teacher.getByRole('button',{name:'管理分組與名單'}).click();
   await teacher.getByLabel('組別名稱').fill('A 組');await teacher.getByRole('button',{name:'新增組別',exact:true}).click();
   const code=await teacher.getByRole('article').filter({has:teacher.getByRole('heading',{name:'A 組',exact:true})}).locator('code').innerText();
@@ -62,17 +63,24 @@ test('同一瀏覽器的不同組分頁、同組雙裝置與投影維持各自�
   await expect(member.getByText('我的組別：A 組')).toBeVisible();await expect(second.getByText('我的組別：B 組')).toBeVisible();await expect(projector.getByRole('heading',{name:'端到端教室',exact:true})).toBeVisible();
   for(const page of [member,projector,second])await expect(page.getByText('系統已連線')).toBeVisible();
   await teacher.bringToFront();
+  await teacher.getByRole('tab',{name:'1. 匯入學習單',exact:true}).click();
+  await expect(teacher.getByLabel('第 1 筆題目',{exact:true})).toHaveValue(firstPrompt);
   const mapped=teacher.waitForResponse(response=>response.url().endsWith('/mapping')&&response.request().method()==='PUT');
   await teacher.getByRole('button',{name:'儲存設定並確認預覽'}).click();expect((await mapped).status()).toBe(200);
   await expect(teacher.getByText('設定已儲存，預覽已確認。')).toBeVisible();
   await expect(teacher.getByRole('button',{name:'進入開題'})).toBeEnabled();await teacher.getByRole('button',{name:'進入開題'}).click();
   await teacher.reload();await expect(teacher).toHaveURL(/\/teacher$/);
   await expect(teacher.getByText(firstPrompt,{exact:true})).toBeVisible();
+  await teacher.locator('.league-live').screenshot({path:'.local/ui-live-teacher-tabs.png',animations:'disabled'});
   await expect(student.getByText(firstPrompt,{exact:true})).toHaveCount(0);
+  await expect(projector.getByText('等待開題',{exact:true}).first()).toBeVisible();
+  await expect(projector.getByRole('region',{name:'本題組題目'})).toHaveCount(0);
   await teacher.getByRole('button',{name:'開放搶答'}).click();
   for(const page of [teacher,student]){
    await expect(page.getByLabel('作答進度')).toContainText('題組 1／3');await expect(page.getByLabel('作答進度')).toContainText('小題 1–3／7');
+   await page.getByRole('tab',{name:'組別排名',exact:true}).click();
    await expect(page.getByRole('region',{name:'組別排名'})).toContainText('已定案 0／3 題組');
+   await page.getByRole('tab',{name:'題目',exact:true}).click();
   }
   await expect(student.getByText('我的組別：A 組',{exact:true})).toBeVisible();
   await expect(second.getByText('我的組別：B 組',{exact:true})).toBeVisible();
@@ -82,12 +90,23 @@ test('同一瀏覽器的不同組分頁、同組雙裝置與投影維持各自�
   await expect(student.getByRole('textbox',{name:'小題 1',exact:true})).toHaveAccessibleDescription(firstPrompt);
   await student.locator('.league-answer-sheet').screenshot({path:'.local/ui-live-mobile.png',animations:'disabled'});
   await expect(student.getByRole('textbox',{name:'小題 2',exact:true})).toHaveAccessibleDescription('甲 ___ 乙 【___】 丙 ___');
-  await expect(projector.getByText(firstPrompt,{exact:true})).toHaveCount(0);
+  const projectedQuestions=projector.getByRole('region',{name:'本題組題目'});
+  await expect(projectedQuestions.getByText(firstPrompt,{exact:true})).toBeVisible();
+  await expect(projectedQuestions.locator('.league-q-label')).toHaveText(['小題 1','小題 2','小題 3']);
+  await expect(projector.getByLabel('作答進度')).toContainText('小題 1–3／7');
+  await projector.screenshot({path:'.local/ui-projector-live-questions.png',animations:'disabled'});
   await expect(projector.getByRole('region',{name:'活動結算'})).toHaveCount(0);
   await expect(projector.getByRole('region',{name:'組別排名'})).toHaveCount(0);
   await expect(student.getByLabel('小題 1',{exact:true})).toBeEnabled();
   await student.getByLabel('小題 1',{exact:true}).fill('!!!');await student.getByLabel('小題 2',{exact:true}).fill('no');await student.getByLabel('小題 3',{exact:true}).fill('no');
   await member.getByLabel('小題 1',{exact:true}).fill('自己的草稿');
+  await member.getByRole('tab',{name:'組別排名',exact:true}).click();
+  await member.getByRole('tab',{name:'組別排名',exact:true}).press('ArrowRight');
+  await expect(member.getByRole('tab',{name:'題目答案',selected:true})).toBeFocused();
+  await expect(member.getByRole('tabpanel',{name:'題目答案'})).toContainText('目前尚無已定案答案');
+  await expect(member.getByLabel('小題 1',{exact:true})).toBeHidden();
+  await member.getByRole('tab',{name:'題目',exact:true}).click();
+  await expect(member.getByLabel('小題 1',{exact:true})).toHaveValue('自己的草稿');
   await member.reload();await expect(member.getByLabel('小題 1',{exact:true})).toHaveValue('自己的草稿');
   await expect(second.getByLabel('小題 1',{exact:true})).toHaveValue('');
   await student.getByRole('button',{name:'送出本組答案'}).click();await expect(student.getByRole('alert')).toContainText('小題 1');
@@ -97,6 +116,7 @@ test('同一瀏覽器的不同組分頁、同組雙裝置與投影維持各自�
   await expect(second.getByRole('button',{name:'送出本組答案'})).toBeEnabled();
   await expect(second.getByText('本組已鎖定送出')).toHaveCount(0);
   await expect(projector.getByText('已作答 1／4 組')).toBeVisible();await expect(projector.locator('.answer')).toHaveCount(0);
+  await expect(projector.getByText(/^(yes|no)$/)).toHaveCount(0);
   for(let i=1;i<=3;i++)await second.getByLabel('小題 '+i,{exact:true}).fill(i===1?'yes':'no');await second.getByRole('button',{name:'送出本組答案'}).click();await expect(projector.getByText('已作答 2／4 組')).toBeVisible();
   await member.reload();await expect(member.getByText('本組已鎖定送出')).toBeVisible();
   await expect(member.getByText(firstPrompt,{exact:true})).toBeVisible();
@@ -107,19 +127,47 @@ test('同一瀏覽器的不同組分頁、同組雙裝置與投影維持各自�
   teacher.once('dialog',d=>d.accept('課堂覆核'));await teacher.getByRole('button',{name:'取消資格'}).first().click();await expect(teacher.getByText('候選：B 組 · 答對 1 題')).toBeVisible();teacher.once('dialog',d=>d.accept('恢復'));await teacher.getByRole('button',{name:'恢復資格'}).click();await expect(teacher.getByText('候選：A 組 · 答對 1 題')).toBeVisible();
   await teacher.getByRole('button',{name:'確認定案'}).click();await expect(projector.getByText('教師補正',{exact:true})).toHaveCount(2);
   for(const page of [teacher,student]){
+   await page.getByRole('tab',{name:'組別排名',exact:true}).click();
    const board=page.getByRole('region',{name:'組別排名'});await expect(board).toContainText('已定案 1／3 題組');
+   await expect(board.locator('.score-highlight')).toContainText(page===teacher?'目前領先':'我的組別');
+   await expect(board.locator('.score-team-name')).toHaveText('A 組');
+   await expect(board.locator('.score-total')).toContainText('3 分');
+   await expect(board.getByRole('heading',{name:'組別排名'})).toHaveCSS('color','rgb(255, 255, 255)');
+   await board.locator('summary').click();await expect(board.getByText(/每答對一小題得 1 分/)).toBeVisible();
+   await board.locator('summary').click();
+   if(page===student)await page.setViewportSize({width:375,height:812});
+   await board.screenshot({path:'.local/ui-ranking-'+(page===teacher?'teacher':'student')+'.png'});
    await expect(board.getByRole('row').filter({hasText:'A 組'}).locator('td')).toHaveText(['1','1','3']);
    await expect(board.getByRole('row').filter({hasText:'B 組'}).locator('td')).toHaveText(['2','1','2']);
+   await expect(page.getByRole('heading',{name:'已定案答案'})).toHaveCount(0);
+   await page.getByRole('tab',{name:'題目答案',exact:true}).click();
+   const answers=page.getByRole('tabpanel',{name:'題目答案'});
+   await expect(answers.getByRole('article')).toHaveCount(3);
+   await expect(answers.getByText(firstPrompt,{exact:true})).toBeVisible();
+   await expect(answers.locator('.answerbook-group')).toHaveCount(1);
+   await expect(answers.getByText('教師補正',{exact:true})).toHaveCount(2);
+   await expect(answers.getByRole('heading',{name:'已定案答案'})).toHaveCSS('color','rgb(255, 255, 255)');
+   await answers.locator('.final-answers').screenshot({path:'.local/ui-final-answers-'+(page===teacher?'teacher':'student')+'.png'});
+   if(page===student){
+    for(const size of [{width:375,height:812},{width:812,height:375}]){
+     await page.setViewportSize(size);
+     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    }
+    await page.setViewportSize({width:390,height:844});
+   }
   }
-  await expect(student.locator('.results').getByText(firstPrompt,{exact:true})).toBeVisible();
+  await second.getByRole('tab',{name:'組別排名',exact:true}).click();
   await expect(second.getByRole('region',{name:'組別排名'})).toContainText('第 1 題組 +2 分｜答對 1 題 +1，搶答第二 +1');
+  await second.getByRole('tab',{name:'題目',exact:true}).click();
   await teacher.getByRole('button',{name:'開放搶答'}).click();await expect(student.getByRole('button',{name:/冷卻中/})).toBeDisabled();
   await student.reload();await expect(student.getByRole('button',{name:/冷卻中/})).toBeDisabled();
   await expect(student.getByText(/本組冷卻 5.3 秒/)).toBeVisible();
   await expect(student.locator('.league-callout[data-tone=waiting]').first()).toHaveCSS('background-color','rgb(254, 243, 199)');
   await expect(teacher.getByText(/A 組：5.3 秒/)).toBeVisible();
   await expect(student.getByLabel('作答進度')).toContainText('題組 2／3');await expect(student.getByLabel('作答進度')).toContainText('小題 4–6／7');
+  await student.getByRole('tab',{name:'組別排名',exact:true}).click();
   await expect(student.getByRole('region',{name:'組別排名'})).toContainText('本組第 1 名，答對 1 小題');
+  await student.getByRole('tab',{name:'題目',exact:true}).click();
   for(const label of ['小題 1','小題 2','小題 3'])await second.getByLabel(label,{exact:true}).fill('yes');await second.getByRole('button',{name:'送出本組答案'}).click();
   await student.bringToFront();
   for(const label of ['小題 1','小題 2','小題 3'])await student.getByLabel(label,{exact:true}).fill('no');
@@ -131,12 +179,15 @@ test('同一瀏覽器的不同組分頁、同組雙裝置與投影維持各自�
   await expect(projector.getByText('教師提供答案（無組別答對）',{exact:true})).toHaveCount(1);
   for(const page of [teacher,student,projector]){
    const awards=page.getByRole('region',{name:'活動結算'});
-   await expect(awards).toHaveCSS('background-color','rgb(255, 255, 255)');
+   await expect(awards).toHaveCSS('background-color','rgb(38, 32, 87)');
    await expect(page.getByRole('region',{name:'組別排名'})).toHaveCSS('background-color','rgb(255, 255, 255)');
    await expect(awards.getByRole('heading',{name:'第一名'})).toBeVisible();
    await expect(awards.locator('.award-gold')).toContainText('B 組');
    await expect(awards.locator('.award-silver')).toContainText('A 組');
    await expect(awards.getByRole('heading',{name:'並列第三名'})).toBeVisible();
+   await expect(awards.locator('.award-gold .award-place-body')).toHaveCSS('background-color','rgb(255, 223, 131)');
+   await expect(awards.locator('.award-silver .award-place-body')).toHaveCSS('background-color','rgb(225, 234, 249)');
+   await expect(awards.locator('.award-bronze .award-place-body')).toHaveCSS('background-color','rgb(255, 198, 164)');
    await expect(awards.locator('.award-bronze .award-team strong')).toHaveText(['C 組','D 組']);
    const board=page.getByRole('region',{name:'組別排名'});await expect(board).toContainText('已定案 3／3 題組');
    await expect(board.getByRole('row').filter({hasText:'B 組'}).locator('td')).toHaveText(['1','4','7']);

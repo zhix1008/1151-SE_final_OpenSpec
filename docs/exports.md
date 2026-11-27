@@ -11,6 +11,8 @@ XLSX 與 Google Sheets 的完成版會將已定案小題的最新題目文字寫
 | Question_ID、Group_ID | 小題與題組的穩定識別碼。同次提交依小題展開。 |
 | Round_ID、Round_Status | 題組嘗試及匯出時狀態。VOID 保留作廢嘗試的原始紀錄。 |
 | Rank、Team_ID | 本次嘗試的原始有效收件順位、提交組別。遞補不改 Rank。 |
+| Question_Number | 課堂上顯示的「題組 2 · 小題 1」等題號。每個題組的小題從 1 開始。 |
+| Team_Name、Team_Members | 提交組別的名稱、送出作答時的組員姓名。多位組員用頓號「、」分隔。 |
 | Submitted_Answer | 學生原文，含原來的首尾空白。 |
 | Submit_Time_Offset | 從開題到伺服器收件的毫秒數，包含冷卻。 |
 | Is_Selected | 該提交所屬組別在該回合是否定案得標。整組得標時，錯誤格也是 true。 |
@@ -19,7 +21,9 @@ XLSX 與 Google Sheets 的完成版會將已定案小題的最新題目文字寫
 | Disqualified | 該提交是否取消資格。 |
 | Final_Answer、Answer_Source | 定案後實際回填的文字與來源。未定案留空。 |
 
-最終答案 CSV 欄位為 Round_ID、Group_ID、Question_ID、Winning_Team_ID、Final_Answer、Answer_Source，每個已定案小題一列。來源 student 表示得標組答對的原答案，teacher_correction 表示為得標組的錯誤格補正，teacher_no_winner 表示無組別答對時由老師提供。零提交的回合在作答紀錄沒有資料列；其教師答案收在最終答案表，Winning_Team_ID 留空。
+最終答案 CSV 每個已定案小題一列。Winning_Team_ID 後依序是 Question_Number（課堂題號）、Winning_Team_Name（得標組名）、Winning_Team_Members（得標組送出作答時的名單），接著是 Final_Answer 與 Answer_Source。來源 student 表示得標組答對的原答案，teacher_correction 表示老師補正得標組的錯誤格。沒有得標組時仍會列出題號，得標組 ID、組名與組員欄留空，並以 teacher_no_winner 或 unanswered 標示教師提供答案或留白。
+
+兩份 CSV 的新作答都保留提交當下的名單，之後換組或移除學生仍可辨認原組員。升級前的作答沒有歷史名單，重新匯出時採用該組在匯出當下的名單。
 
 CSV 含 UTF-8 BOM，欄位使用雙引號包覆，欄位內的雙引號以兩個雙引號表示。請用 CSV 解析器讀取，保留內嵌換行。解碼已解析的文字欄位時，若開頭是單引號則移除恰好一個。原文若已有單引號，匯出時會多加一個，因此可以還原。此規則也保護公式前綴、開頭的 Tab 或換行。
 

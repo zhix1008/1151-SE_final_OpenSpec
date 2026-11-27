@@ -2,15 +2,23 @@ export function renumberQuestions(questions:any[]){
  let group:string|undefined,ordinal=0;
  return questions.map(q=>{ordinal=q.groupKey===group?ordinal+1:1;group=q.groupKey;return {...q,label:String(ordinal)};});
 }
-export function orderedQuestions(questions:any[],doc:any){
- const sheets:string[]=doc.source?.sheets??doc.source?.selections?.map((s:any)=>s.title)??[];
- const position=(q:any)=>{
-  const l=q.locator;
-  if(l.kind==='text')return [0,0,0,l.start];
-  const match=/^([A-Z]{1,3})([1-9]\d*)$/.exec(l.address)!;
-  const column=[...match[1]].reduce((n,c)=>n*26+c.charCodeAt(0)-64,0);
-  return [sheets.indexOf(l.sheet),Number(match[2]),column,l.start??0];
- };
+export function moveQuestions(questions:any[],from:number,to:number){
+ if(!questions[from] || !questions[to] || from===to)return questions;
+ let start=from,end=from,target=to;
+ if(questions[from].groupKey!==questions[to].groupKey){
+  const sameGroup=(a:number,b:number)=>questions[a]?.groupKey===questions[b].groupKey;
+  while(start>0 && sameGroup(start-1,from))start--;
+  while(end+1<questions.length && sameGroup(end+1,from))end++;
+  if(from<to){while(target+1<questions.length && sameGroup(target+1,to))target++;}
+  else {while(target>0 && sameGroup(target-1,to))target--;}
+ }
+ const next=[...questions];
+ const moved=next.splice(start,end-start+1);
+ next.splice(from<to ? target+1-moved.length : target,0,...moved);
+ return renumberQuestions(next);
+}
+
+export function validateQuestions(questions:any[]){
  for(const [i,q] of questions.entries()){
   const name='第 '+(i+1)+' 筆題目（題組 '+q.groupKey+' · 小題 '+q.label+'）',l=q.locator;
   if(!q.label.trim()||!q.groupKey.trim())throw Error(name+'：請填寫小題標號與題組。');
@@ -21,5 +29,4 @@ export function orderedQuestions(questions:any[],doc:any){
   }
   if(!q.primary?.trim()&&q.accepted?.trim())throw Error(name+'：可接受寫法須搭配主要標準答案。');
  }
- return renumberQuestions([...questions].sort((a,b)=>{const x=position(a),y=position(b);return x.map((n,i)=>n-y[i]).find(n=>n!==0)??0;}));
 }

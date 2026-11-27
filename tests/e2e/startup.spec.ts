@@ -123,7 +123,8 @@ test('管理員新增老師及重設登入資料，老師可再更改自己的�
 
 test('首頁學生分頁直接加入，保留老師身分與重新整理後的學生路由',async({page})=>{
  await enterTeacher(page);await createRoom(page,'首頁加入驗收');
- await page.getByRole('button',{name:'管理分組與名單'}).click();await page.getByLabel('組別名稱').fill('首頁組');await page.getByRole('button',{name:'新增組別',exact:true}).click();
+ await page.getByRole('tab',{name:'2. 分組與名單',exact:true}).click();
+  await page.getByRole('button',{name:'管理分組與名單'}).click();await page.getByLabel('組別名稱').fill('首頁組');await page.getByRole('button',{name:'新增組別',exact:true}).click();
  const code=await page.getByRole('article').filter({has:page.getByRole('heading',{name:'首頁組',exact:true})}).locator('code').innerText();
  const student=await page.context().newPage();
  try{

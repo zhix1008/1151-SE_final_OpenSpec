@@ -47,7 +47,7 @@ export function classroomRouter(engine:ClassroomEngine){
     common.teamId=team.id;
    }
    if(round){
-    const includePrompt=who.role==='teacher'||(who.role==='student'&&round.opened_at!==null);
+    const includePrompt=who.role==='teacher'||round.opened_at!==null;
     const fields=includePrompt?'id,ordinal::text AS label,prompt':'id,ordinal::text AS label';
     const questions=(await c.query(`SELECT ${fields} FROM questions WHERE group_id=$1 ORDER BY ordinal`,[round.group_id])).rows;
     common.round={id:round.id,label:round.label,status:round.status,questions,openedAt:round.opened_at===null?null:Number(round.opened_at)};

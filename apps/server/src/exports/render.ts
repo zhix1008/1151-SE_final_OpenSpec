@@ -13,7 +13,7 @@ export function replaceRanges(text:string,answers:FinalValue[],format:(a:FinalVa
   const locator=a.locator as {start:number;end:number};result=result.slice(0,locator.start)+format(a)+result.slice(locator.end);
  }return result;
 }
-function markdown(value:string){return value.split('\n').map(line=>'**'+line.replace(/[\\`*_[\]{}()<>#+.!|~-]/g,'\\$&')+'**').join('  \n');}
+function markdown(value:string){return value.split('\n').map(line=>'**'+line.replace(/[\\`*_[\]{}()<>&#+.!|~-]/g,'\\$&')+'**').join('  \n');}
 export async function renderNotes(doc:{format:string;original:Buffer;source?:any},answers:FinalValue[],partial:boolean){
  if(doc.format==='txt'||doc.format==='md'){
   const text=new TextDecoder('utf-8').decode(doc.original);
@@ -26,8 +26,12 @@ export async function renderNotes(doc:{format:string;original:Buffer;source?:any
   const values=group!,loc=values[0].locator as Extract<Locator,{kind:'cell'}>,cell=workbook.getWorksheet(loc.sheet)!.getCell(loc.address);
   cell.value=loc.start===undefined?values[0].answer.trim():replaceRanges(cell.value==null?'':cell.text,values,a=>a.answer.trim());
   cell.font={...cell.font,bold:true};cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFE68A'}};
-  const existing=typeof cell.note==='string'?cell.note:'';
-  cell.note=(existing?existing+'\n':'')+values.map(a=>sources[a.source]+'：'+a.answer.trim()).join('\n');
+  const existing=cell.note;
+  const annotation=values.map(a=>sources[a.source]+'：'+a.answer.trim()).join('\n');
+  if(existing && typeof existing==='object'){
+   const texts=existing.texts??[];
+   cell.note={...existing,texts:[...texts,{text:(texts.length?'\n':'')+annotation}]};
+  }else cell.note=existing?existing+'\n'+annotation:annotation;
  }
  for(const prompt of prompts){
   const cell=workbook.getWorksheet(prompt.sheet)!.getCell(prompt.address);

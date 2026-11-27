@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { api } from './api';
 import { WaitingCard, Icon } from './ui';
-import { QuestionText, type ClassroomQuestion } from './question-text';
+import { QuestionText, RoundPrompts, type ClassroomQuestion } from './question-text';
 import type { Actions } from './main';
 
 type Verdict = 'PENDING' | 'CORRECT' | 'INCORRECT';
@@ -63,13 +63,13 @@ export function Review({ state, busy, command, run }: ReviewActions & { state: a
   const pending=submissions.filter(s=>!s.disqualified).flatMap(s=>s.answers.filter(a=>a.final_verdict==='PENDING').map(a=>'judge-'+s.id+'-'+a.question_id));
   const savedAnswers:Record<string,string>=Object.fromEntries((state.supplements??[]).map((s: {question_id:string;answer:string})=>[s.question_id,s.answer]));
   const standards=new Map<string,StandardAnswer>((state.keys??[]).map((key:StandardAnswer)=>[key.question_id,key]));
-  const showList = !reviewing && (!collecting || submissions.length === 0);
+  const showList = !reviewing;
   return <div className="league-host" data-reviewing={reviewing}>
     <section className="card league-host-desk">
       {round.cooldowns?.length > 0 && <div className="league-callout" data-tone="waiting">
         <strong>本題組冷卻設定</strong>{round.cooldowns.map((c: Cooldown) => <p key={c.teamId}>{c.teamName}：{(c.durationMs / 1000).toFixed(1)} 秒{cooldownDetails(c)}</p>)}
       </div>}
-      {showList && <><h3>本題組題目</h3>{questions.map(q => <div key={q.id} className="league-response-row"><span className="league-q-label">小題 {q.label}</span><QuestionText prompt={q.prompt}/></div>)}</>}
+      {showList && <RoundPrompts questions={questions}/>}
       {(reviewing || collecting) && <><h3 aria-live="polite">收到 {submissions.length} 組作答</h3>
         {submissions.map(entry => <TeamSubmission key={entry.id} {...{ entry, questions, standards, reviewing, busy, command, run }}/>)}
       </>}
@@ -190,7 +190,7 @@ export function Student({ who, state, online, run, busy, refresh }: Actions & { 
       throw error;
     }
   }
-  return <form className="card league-answer-sheet" onSubmit={e => {
+  return <form className="card league-answer-sheet" data-single={questions.length === 1} onSubmit={e => {
     e.preventDefault();
     if (!disabled) void run(() => send(unknown ?? { requestId: crypto.randomUUID(), roundId: round.id, action: 'submit', answers: draft }));
   }}>

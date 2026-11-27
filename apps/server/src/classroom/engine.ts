@@ -96,7 +96,8 @@ export class ClassroomEngine {
   const extra=Object.keys(answers).filter(id=>!questions.some(q=>q.id===id));
   if(invalid.length||extra.length)throw new HttpError(400,'INVALID_ANSWERS','請填齊全部小題，且不得只填空白或未允許的符號',{questionIds:invalid,extraQuestionIds:extra});
   const submissionId=randomUUID(),rank=Number((await c.query('SELECT count(*) AS n FROM submissions WHERE round_id=$1',[round.id])).rows[0].n)+1;
-  await c.query('INSERT INTO submissions(id,session_id,round_id,group_id,team_id,member_id,request_id,received_at,receipt_sequence,rank) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',[submissionId,who.session_id,round.id,round.group_id,who.team_id,who.member_id,cmd.requestId,receipt.time,receipt.sequence.toString(),rank]);
+  await c.query(`INSERT INTO submissions(id,session_id,round_id,group_id,team_id,member_id,request_id,received_at,receipt_sequence,rank,member_names)
+   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,team_member_names($5))`,[submissionId,who.session_id,round.id,round.group_id,who.team_id,who.member_id,cmd.requestId,receipt.time,receipt.sequence.toString(),rank]);
   for(const q of questions){const v=verdict(answers[q.id],q.primary_answer===null?undefined:q);await c.query('INSERT INTO submission_answers VALUES($1,$2,$3,$4,$5,$6,$7,$7,$8)',[submissionId,q.id,round.group_id,who.session_id,answers[q.id],normalized(answers[q.id]),v,v==='PENDING'?'pending':'auto']);}
   return {accepted:true,alreadySubmitted:false,submissionId};
  }

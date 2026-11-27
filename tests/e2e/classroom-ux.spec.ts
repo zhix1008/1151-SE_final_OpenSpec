@@ -37,13 +37,32 @@ test('最後一題沒有人作答，老師輸入補答後直接定案，結算�
   await page.getByRole('button', {name: '結束搶答，開始審核'}).click();
   await page.getByRole('textbox', {name: '小題 1', exact: true}).fill('H₂O');
   await page.getByRole('button', {name: '確認定案', exact: true}).click();
-  await expect(page.locator('.results .answer')).toHaveText('H₂O');
+  await expect(page.getByRole('region', {name:'已定案答案'}).locator('.answer')).toHaveText('H₂O');
   await page.reload();
-  await expect(page.locator('.results .answer')).toHaveText('H₂O');
+  await expect(page.getByRole('region', {name:'已定案答案'}).locator('.answer')).toHaveText('H₂O');
+});
+
+test('留白定案捨棄本題補答草稿，下一題仍可正常定案', async ({page}) => {
+  await enterTeacher(page);
+  await createRoom(page, '兩回合補答');
+  await page.getByLabel('選擇學習單').setInputFiles({
+    name: '兩題.txt', mimeType: 'text/plain', buffer: Buffer.from('第一題 ___。\n第二題 ___。'),
+  });
+  await page.getByRole('button', {name: '儲存設定並確認預覽'}).click();
+  await page.getByRole('button', {name: '進入開題'}).click();
+  for (const isFirst of [true, false]) {
+    await page.getByRole('button', {name: '開放搶答'}).click();
+    await page.getByRole('button', {name: '結束搶答，開始審核'}).click();
+    await page.getByRole('textbox', {name: '小題 1', exact: true}).fill(isFirst ? '捨棄的草稿' : '第二題的補答');
+    await page.getByRole('button', {name: isFirst ? '留白定案（不補答）' : '確認定案', exact: true}).click();
+  }
+  await expect(page.getByRole('region', {name: '活動結算'})).toBeVisible();
+  await expect(page.getByRole('region', {name:'已定案答案'}).locator('.answer')).toHaveText(['第二題的補答', '（留白）']);
 });
 
 test('手機學生可修正加入碼，沒有標準答案時老師可跳到待核對作答並定案', async ({page, browser}) => {
   await prepare(page,'自然組核對演練');
+  await page.getByRole('tab',{name:'2. 分組與名單',exact:true}).click();
   await page.getByRole('button', {name: '管理分組與名單'}).click();
   await page.getByLabel('組別名稱').fill('自然組');
   await page.getByRole('button', {name: '新增組別', exact: true}).click();
@@ -62,6 +81,7 @@ test('手機學生可修正加入碼，沒有標準答案時老師可跳到待�
     await student.getByRole('button',{name:'加入課堂'}).click();
     await expect(student.getByText('我的組別：自然組')).toBeVisible();
     await page.getByRole('button',{name:'返回教室',exact:true}).click();
+  await page.getByRole('tab',{name:'1. 匯入學習單',exact:true}).click();
     await page.getByRole('button',{name:'儲存設定並確認預覽'}).click();
     await page.getByRole('button',{name:'進入開題'}).click();
     await page.getByRole('button',{name:'開放搶答'}).click();

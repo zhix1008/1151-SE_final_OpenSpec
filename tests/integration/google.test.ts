@@ -133,7 +133,7 @@ it('副本建立回應遺失可找回；原檔衝突拒絕、寫後待查只核�
   }
   const exp=(mode:string,previewId?:string)=>post('/api/google/export',{mode,requestId:crypto.randomUUID(),previewId});
   const version=(await host.get(base+'/state')).body.version;
-  await db.pool.query("INSERT INTO export_jobs(id,session_id,request_id,result_version,format,status,external_id) VALUES($1,$2,$3,$4,'google-copy','COMPLETE','legacy-copy')",[crypto.randomUUID(),h.sessionId,crypto.randomUUID(),version]);
+  await db.pool.query("INSERT INTO export_jobs(id,session_id,request_id,result_version,format,status,external_id,context) VALUES($1,$2,$3,$4,'google-copy','COMPLETE','legacy-copy',$5)",[crypto.randomUUID(),h.sessionId,crypto.randomUUID(),version,{contentVersion:2}]);
   expect((await exp('copy')).status).toBe(502);
   expect((await exp('copy')).body.spreadsheetId).toBe('copyId');expect((await exp('copy')).body.spreadsheetId).toBe('copyId');
   expect(output.create).toHaveBeenCalledTimes(1);expect(output.update).toHaveBeenCalledTimes(1);

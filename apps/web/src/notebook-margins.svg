@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 760" fill="none" stroke="black" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <g id="track" stroke-width="1" opacity=".4">
+      <circle r="120"/><circle r="131"/><circle r="142"/><circle r="153"/><circle r="164"/>
+    </g>
+    <path id="star" d="m0-16 4.8 10.8 12 1.4-9 8.2 2.5 12L0 10.1l-10.3 6.3 2-11.8-8.5-8.2 12-1.7z"/>
+    <g id="spark"><path d="M0-7 Q0 0 6 0 Q0 1 0 8 Q0 1-6 0 Q0 0 0-7Z"/></g>
+  </defs>
+  <use href="#track" x="-123" y="377"/><use href="#track" x="1555" y="438"/>
+  <g stroke-width="1.8">
+    <!-- Left margin: a set square, lightning, and a sketched trophy. -->
+    <use href="#star" transform="translate(136 170) rotate(-12)"/>
+    <path d="m76 250-10 23 12-4-5 19 20-30-12 5 6-16Z"/>
+    <g transform="translate(120 412) rotate(-14)">
+      <path d="M-16-14h32l-2 14c-2 15-23 18-27 0zM-15-9h-8c-1 11 3 16 12 16m26-16h8c0 10-3 15-12 16M-2 13v10l-8 4v4h21v-4l-8-4V13"/>
+      <use href="#star" transform="translate(0 -2) scale(.32)"/>
+    </g>
+    <g transform="translate(87 569) rotate(12)">
+      <path d="m-18 18 35-38v38zM-3 11 10-3v14zM-10 14l3 3m3-10 3 3m3-10 3 3"/>
+    </g>
+    <use href="#spark" transform="translate(167 625)"/>
+    <!-- Right margin: a spiral notebook and a pencil with a hatched ferrule. -->
+    <g transform="translate(1320 236) rotate(12)">
+      <path d="M-19-23h37v47h-37zM-11-26v8m8-8v8m8-8v8m8-8v8M-12-10h22m-22 7H7m-19 7H8m-20 7H3"/>
+      <path d="M18-20h3v47h-37v-3"/>
+    </g>
+    <use href="#spark" transform="translate(1268 155) scale(1.25)"/>
+    <use href="#star" transform="translate(1360 371) rotate(11) scale(.77)"/>
+    <g transform="translate(1302 507) rotate(38)">
+      <path d="M-6-25q0-5 5-5h3q5 0 5 5v43L1 31l-7-13zM-6-20H7M-6-15H7M-6 18l4-2 3 3 3-3 3 2M1-14v32M-2 25h6"/>
+    </g>
+    <path d="m1365 599-12 23 11-4-2 15 16-25-11 4 7-16z"/>
+  </g>
+</svg>

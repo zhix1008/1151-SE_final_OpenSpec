@@ -1,4 +1,5 @@
 import { ClassroomTabs } from './classroom-tabs';
+import { ProjectorLink } from './entry';
 import { AIAnswers } from './ai-answers';
 import { applySuggestions } from './ai-answer-draft';
 import React, { useState, useEffect, useRef } from 'react';
@@ -535,6 +536,7 @@ export function Preparation({
                   </div>
                   {manualCopy === c.code && <label className="projector-manual-copy">手動複製投影加入碼<input readOnly value={c.code} onFocus={e=>e.currentTarget.select()}/></label>}
                   <div className="projector-invite-actions">
+                    <ProjectorLink code={c.code}/>
                     <button
                       type="button"
                       className="projector-revoke"

@@ -63,8 +63,7 @@ export function classroomRouter(engine:ClassroomEngine){
      common.supplements=(await c.query('SELECT question_id,answer FROM teacher_answers WHERE round_id=$1',[round.id])).rows;
     }
    }
-   const resultPrompt=who.role==='projector'?'':',q.prompt';
-   common.results=(await c.query(`SELECT r.id AS round_id,g.ordinal::text AS label,f.question_id,q.ordinal::text AS question_label${resultPrompt},f.answer,f.source,t.name AS winning_team FROM final_answers f JOIN rounds r ON r.id=f.round_id JOIN question_groups g ON g.id=r.group_id JOIN questions q ON q.id=f.question_id JOIN round_results rr ON rr.round_id=r.id LEFT JOIN submissions s ON s.id=rr.winner_submission_id LEFT JOIN teams t ON t.id=s.team_id WHERE f.session_id=$1 ORDER BY g.ordinal,q.ordinal`,[sessionId])).rows;
+   common.results=(await c.query(`SELECT r.id AS round_id,g.ordinal::text AS label,f.question_id,q.ordinal::text AS question_label,q.prompt,f.answer,f.source,t.name AS winning_team FROM final_answers f JOIN rounds r ON r.id=f.round_id JOIN question_groups g ON g.id=r.group_id JOIN questions q ON q.id=f.question_id JOIN round_results rr ON rr.round_id=r.id LEFT JOIN submissions s ON s.id=rr.winner_submission_id LEFT JOIN teams t ON t.id=s.team_id WHERE f.session_id=$1 ORDER BY g.ordinal,q.ordinal`,[sessionId])).rows;
    if(who.role==='teacher'){
     common.canReturnToPreparation=session.status==='ACTIVE'&&rounds.length>0&&rounds.every(r=>r.status==='PREPARED'&&r.opened_at===null);
     common.documentFormat=(await c.query('SELECT d.format FROM question_groups g JOIN documents d ON d.id=g.document_id WHERE g.session_id=$1 LIMIT 1',[sessionId])).rows[0]?.format;

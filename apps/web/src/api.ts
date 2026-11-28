@@ -1,3 +1,4 @@
+import { initializeTeacherWindow, teacherTab } from './teacher-window';
 export function pageRole():'teacher'|'student'|'projector'|null{
  const path=window.location.pathname.replace(/\/$/,'');
  if(path==='/teacher')return 'teacher';
@@ -11,16 +12,29 @@ export function studentTab(){
  if(!tab){tab=crypto.randomUUID();sessionStorage.setItem(key,tab);}
  return tab;
 }
-export async function api(path:string,body?:unknown,method=body===undefined?'GET':'POST',view?:'teacher'|'student'|'projector'){
+export function projectorTab(){return new URLSearchParams(location.search).get('screen')??undefined;}
+
+export async function joinProjection(code:string){
+ const tab=crypto.randomUUID();
+ await api('/join',{code},'POST','projector',tab);
+ history.replaceState(null,'','/projector?screen='+tab);
+}
+export async function api(path:string,body?:unknown,method=body===undefined?'GET':'POST',view?:'teacher'|'student'|'projector',projection=projectorTab()){
  const role=view??pageRole();
+ if(role==='teacher')await initializeTeacherWindow();
  const tab=role==='student'?studentTab():null;
  const cookies=new URLSearchParams(document.cookie.split('; ').join('&'));
- const csrf=tab?cookies.get('quiz_student_'+tab+'_csrf'):cookies.get('quiz_'+role+'_csrf')??cookies.get('quiz_csrf');
+ let csrf=cookies.get('quiz_'+role+'_csrf')??cookies.get('quiz_csrf');
+ if(role==='teacher')csrf=cookies.get('quiz_teacher_'+teacherTab()+'_csrf');
+ if(tab)csrf=cookies.get('quiz_student_'+tab+'_csrf');
+ if(role==='projector'&&projection)csrf=cookies.get('quiz_projector_'+projection+'_csrf');
  const request:RequestInit={
   method,credentials:'same-origin',headers:{
    ...(body instanceof FormData?{}:{'Content-Type':'application/json'}),
    ...(role?{'X-Quiz-View':role}:{}),
    ...(tab?{'X-Quiz-Student-Tab':tab}:{}),
+   ...(role==='projector'&&projection?{'X-Quiz-Projector-Tab':projection}:{}),
+   ...(role==='teacher'?{'X-Quiz-Teacher-Tab':teacherTab()}:{}),
    'X-CSRF-Token':csrf??''
   }
  };

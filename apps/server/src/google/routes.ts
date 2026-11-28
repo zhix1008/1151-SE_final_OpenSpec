@@ -14,21 +14,25 @@ import { revokeConnection } from './revoke.js';
 import { storeDocument } from '../imports/store.js';
 import { limits } from '../imports/parse.js';
 import { googleExportRouter } from './exports.js';
-import { requireTeacherLogin, teacherCookie } from '../teacher-login.js';
+import { requireTeacherLogin } from '../teacher-login.js';
+import { teacherWindow, teacherWindowCookies } from '../teacher-window.js';
 
 export function googleRouter(pool:pg.Pool,provider:GoogleProvider=googleProvider){
  const router=Router();
  router.get('/google/callback',async(req,res)=>{
   res.set('Cache-Control','no-store');res.set('Referrer-Policy','no-referrer');
   const state=z.string().min(20).max(200).parse(req.query.state);
-  const browser=req.cookies?.google_browser;
+  const stateCookie='google_browser_'+hash(state);
+  const cookieName=req.cookies?.[stateCookie]?stateCookie:'google_browser';
+  const browser=req.cookies?.[cookieName];
   ensure(typeof browser==='string','OAUTH_STATE_INVALID','授權已失效，請重新開始',400);
   const saved=(await pool.query('DELETE FROM google_oauth_states WHERE state_hash=$1 AND browser_hash=$2 AND expires_at>now() RETURNING *',[hash(state),hash(browser)])).rows[0];
   ensure(saved,'OAUTH_STATE_INVALID','授權已失效或已使用',400);
   const credential=await pool.query('SELECT teacher_account_id FROM credentials WHERE id=$1 AND revoked_at IS NULL AND expires_at>now()',[saved.actor_id]);
   ensure(credential.rowCount,'UNAUTHORIZED','主持憑證已失效',401);
-  await requireTeacherLogin(pool,req.cookies?.[teacherCookie],credential.rows[0].teacher_account_id);
-  res.clearCookie('google_browser',{path:'/api/google/callback'});
+  const tab=browser.includes('.')?browser.split('.')[0]:undefined;
+  await requireTeacherLogin(pool,req.cookies?.[teacherWindowCookies(tab).login],credential.rows[0].teacher_account_id);
+  res.clearCookie(cookieName,{path:'/api/google/callback'});
   const returnUrl=(process.env.APP_ORIGIN??'http://localhost:5173')+'/?google=';
   if(req.query.error && saved.purpose==='import'){
    res.redirect(returnUrl+'import-denied');return;
@@ -57,11 +61,12 @@ export function googleRouter(pool:pg.Pool,provider:GoogleProvider=googleProvider
  router.post('/google/authorize',async(req,res)=>{
   const who=res.locals.identity as Identity;teacher(res,who.session_id);
   const {purpose}=z.object({purpose:z.enum(['import','export']).default('import')}).parse(req.body);
-  const state=randomBytes(32).toString('base64url'),browser=randomBytes(32).toString('base64url'),verifier=randomBytes(32).toString('base64url');
+  const tab=teacherWindow(req);
+  const state=randomBytes(32).toString('base64url'),browser=(tab?tab+'.':'')+randomBytes(32).toString('base64url'),verifier=randomBytes(32).toString('base64url');
   const client=oauthClient(),encrypted=encrypt(verifier,who.session_id);
   await pool.query('DELETE FROM google_oauth_states WHERE expires_at<=now()');
   await pool.query("INSERT INTO google_oauth_states VALUES($1,$2,$3,$4,$5,$6,now()+interval '10 minutes')",[hash(state),who.session_id,who.id,hash(browser),encrypted,purpose]);
-  res.cookie('google_browser',browser,{httpOnly:true,sameSite:'lax',secure:process.env.NODE_ENV==='production',path:'/api/google/callback',maxAge:600000});
+  res.cookie('google_browser_'+hash(state),browser,{httpOnly:true,sameSite:'lax',secure:process.env.NODE_ENV==='production',path:'/api/google/callback',maxAge:600000});
   res.set('Cache-Control','no-store');
   res.json({url:client.generateAuthUrl({access_type:'offline',prompt:'consent',include_granted_scopes:true,state,code_challenge:createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:CodeChallengeMethod.S256,scope:purpose==='import'?['https://www.googleapis.com/auth/spreadsheets.readonly',driveMetadataScope]:['https://www.googleapis.com/auth/spreadsheets','https://www.googleapis.com/auth/drive.file']})});
  });

@@ -1,5 +1,5 @@
 import { useRef,useState } from 'react';
-import { api,studentTab } from './api';
+import { api,joinProjection,studentTab } from './api';
 import {Icon} from './ui';
 import type { Actions } from './main';
 
@@ -20,7 +20,7 @@ export function EntryScreen({initialTab='student',invite,busy,run,onStudent,onTe
   }}><Icon name={value}/>{value==='student'?'我是學生':'我是老師'}</button>)}</div>
   <div id="entry-panel-student" role="tabpanel" aria-labelledby="entry-tab-student" hidden={tab!=='student'}><JoinRoom embedded role="student" invite={invite} busy={busy} run={run} login={onStudent}/></div>
   <div id="entry-panel-teacher" role="tabpanel" aria-labelledby="entry-tab-teacher" hidden={tab!=='teacher'}><TeacherPassword embedded busy={busy} run={run} verified={onTeacher}/></div>
-   <a className="projector-entry" href="/projector"><Icon name="projector"/>開啟教室投影</a>
+   <a className="projector-entry" href="/projector?join"><Icon name="projector"/>開啟教室投影</a>
   </div></div></section>;
 }
 
@@ -52,7 +52,10 @@ export function JoinRoom({role,invite,busy,run,login,embedded=false}:Actions&{ro
   }
   void run(async()=>{
    setCodeError('');
-   try{await api('/join',{code:submittedCode,...(student?{name:String(form.get('name')).trim()}:{})},'POST',role);}
+   try{
+    if(student)await api('/join',{code:submittedCode,name:String(form.get('name')).trim()},'POST',role);
+    else await joinProjection(submittedCode);
+   }
    catch(error){
     const failure=error as Error&{code?:string};
     if(['INVALID_CODE','STUDENT_CODE_REQUIRED','PROJECTOR_CODE_REQUIRED'].includes(failure.code??'')){
@@ -70,6 +73,10 @@ export function JoinRoom({role,invite,busy,run,login,embedded=false}:Actions&{ro
   {student&&<label>你的名稱<input name="name" value={name} onChange={e=>setName(e.target.value)} placeholder="請輸入姓名或暱稱" required maxLength={80}/></label>}
   <button className="join-submit" disabled={busy||!code.trim()||(student&&!name.trim())}>{busy?'加入中…':'加入課堂'}</button>
  {!embedded&&<a className="back-link" href="/">返回身分選擇</a>}</form></div>;
+}
+
+export function ProjectorLink({code}:{code:string}){
+ return <a className="room-nav" href={'/projector#'+new URLSearchParams({code})} target="_blank" rel="noopener noreferrer">開啟此場投影 <Icon name="external"/></a>;
 }
 
 export function StudentInvite({code}:{code:string}){

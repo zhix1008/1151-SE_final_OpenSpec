@@ -1,10 +1,32 @@
 import { test, expect } from '@playwright/test';
-import {createRoom, enterTeacher} from '../helpers/teacher-page.js';
+import {createRoom, enterTeacher, teacherIdentity} from '../helpers/teacher-page.js';
+test('同一瀏覽器的老師視窗可各自主持教室、重新整理與登出',async({page})=>{
+ await enterTeacher(page);
+ await createRoom(page,'甲視窗教室');
+ await expect(page.getByRole('heading',{name:'甲視窗教室'})).toBeVisible();
+ const popup=page.waitForEvent('popup');
+ await page.evaluate(()=>{window.open('/teacher','_blank');});
+ const other=await popup;
+ await expect(other.getByRole('heading',{name:'老師登入'})).toBeVisible();
+ await other.getByLabel('老師帳號',{exact:true}).fill('teacher');
+ await other.getByLabel('老師密碼').fill(process.env.TEACHER_PASSWORD!);
+ await other.getByRole('button',{name:'登入老師端'}).click();
+ await createRoom(other,'乙視窗教室');
+ await expect(other.getByRole('heading',{name:'乙視窗教室'})).toBeVisible();
+ await Promise.all([page.reload(),other.reload()]);
+ await expect(page.getByRole('heading',{name:'甲視窗教室'})).toBeVisible();
+ await expect(other.getByRole('heading',{name:'乙視窗教室'})).toBeVisible();
+ other.once('dialog',dialog=>dialog.accept());
+ await other.getByRole('link',{name:'課堂即時搶答',exact:true}).click();
+ await expect(other).toHaveURL(/\/$/);
+ await page.reload();
+ await expect(page.getByRole('heading',{name:'甲視窗教室'})).toBeVisible();
+});
 test('老師從教室返回主頁，重新整理後可繼續主持原教室',async({page})=>{
  await enterTeacher(page);
  await createRoom(page,'導航測試教室');
  await expect(page.getByRole('heading',{name:'導航測試教室'})).toBeVisible();
- const teacher=await (await page.request.get('/api/me')).json();
+ const teacher=await teacherIdentity(page);
  const nav=page.getByRole('navigation',{name:'教室導覽'});
  await expect(nav.getByRole('button')).toHaveText(['目前教室','我的教室','分組管理','帳號設定']);
  await expect(nav.getByRole('button',{name:'目前教室'})).toHaveAttribute('aria-current','page');
@@ -13,7 +35,7 @@ test('老師從教室返回主頁，重新整理後可繼續主持原教室',asy
  const before=page.url(),popup=page.waitForEvent('popup');await entry.click();const student=await popup;
  await expect(student).toHaveURL(/\/student$/);await expect(student.getByRole('tab',{name:'我是學生',selected:true})).toBeVisible();
  await expect(page).toHaveURL(before);await expect(page.getByRole('heading',{name:'導航測試教室'})).toBeVisible();
- expect((await (await page.request.get('/api/me',{headers:{'X-Quiz-View':'teacher'}})).json()).id).toBe(teacher.id);await student.close();
+ expect((await teacherIdentity(page)).id).toBe(teacher.id);await student.close();
  page.once('dialog',dialog=>dialog.dismiss());await page.getByRole('link',{name:'課堂即時搶答',exact:true}).click();
  await expect(page).toHaveURL(before);
  page.once('dialog',dialog=>dialog.accept());
@@ -29,8 +51,9 @@ test('老師從教室返回主頁，重新整理後可繼續主持原教室',asy
  await page.getByLabel('老師密碼').fill(process.env.TEACHER_PASSWORD!);await page.getByRole('button',{name:'登入老師端'}).click();
  await expect(page).toHaveURL(/\/teacher\?view=rooms$/);
  await page.getByRole('article').filter({hasText:'導航測試教室'}).getByRole('button',{name:'恢復主持'}).click();
+ await expect(page).toHaveURL(/\/teacher$/);
  await expect(page.getByRole('heading',{name:'導航測試教室'})).toBeVisible();
- const resumed=await (await page.request.get('/api/me')).json();
+ const resumed=await teacherIdentity(page);
  expect(resumed).toMatchObject({session_id:teacher.session_id,role:'teacher'});
 });
 test('手機可顯示首頁並連到真實 API', async ({ page }) => {
@@ -91,6 +114,7 @@ test('管理員新增老師及重設登入資料，老師可再更改自己的�
  await page.getByLabel('老師帳號',{exact:true}).fill('teacher.chen');
  await page.getByLabel('老師密碼').fill('updated-password');
  await page.getByRole('button',{name:'登入老師端'}).click();
+ await page.getByRole('button',{name:'展開選單'}).click();
  await page.getByRole('button',{name:'帳號設定'}).click();
  await expect(page.getByRole('button',{name:'新增老師帳號'})).toHaveCount(0);
  await expect(page.getByRole('link',{name:'新增老師帳號'})).toHaveCount(0);
@@ -138,6 +162,6 @@ test('首頁學生分頁直接加入，保留老師身分與重新整理後的�
   await student.goBack();await expect(student.getByRole('tab',{name:'我是學生',selected:true})).toBeVisible();
   await student.goForward();await expect(student.getByText('我的組別：首頁組')).toBeVisible();
   await page.reload();await expect(page.getByRole('heading',{name:'分組管理',exact:true})).toBeVisible();
-  expect((await (await page.request.get('/api/me',{headers:{'X-Quiz-View':'teacher'}})).json()).role).toBe('teacher');
+  expect((await teacherIdentity(page)).role).toBe('teacher');
  }finally{await student.close();}
 });

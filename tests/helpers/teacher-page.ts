@@ -1,5 +1,13 @@
 import { type Page } from '@playwright/test';
 
+export async function teacherIdentity(page:Page){
+ const tab=await page.evaluate(()=>sessionStorage.getItem('quiz-teacher-tab'));
+ if(!tab)throw new Error('Teacher window has not signed in');
+ const response=await page.request.get('/api/me',{headers:{'X-Quiz-View':'teacher','X-Quiz-Teacher-Tab':tab}});
+ if(!response.ok())throw new Error('Teacher identity request failed: '+response.status());
+ return response.json();
+}
+
 export async function enterTeacher(page:Page){
  await page.goto('/');
  await page.getByRole('tab',{name:'我是老師'}).click();

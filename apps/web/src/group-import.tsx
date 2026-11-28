@@ -1,5 +1,6 @@
 import {useState} from 'react';
 import {api} from './api';
+import {teacherDownload} from './teacher-window';
 import type {Actions} from './main';
 type Preview={previewHash:string;newTeams:number;newStudents:number;skippedStudents:number;groups:{name:string;teamId:string|null;students:{name:string;exists:boolean}[]}[]};
 export function GroupImport({session,busy,run,onImported}:Actions&{session:string;onImported:()=>Promise<void>}){
@@ -17,7 +18,7 @@ export function GroupImport({session,busy,run,onImported}:Actions&{session:strin
  }
  return <details className="group-import"><summary>Excel 批次匯入分組</summary>
   <p>每位學生一列，同組使用相同組名。只新增名單，不會移動或刪除既有學生；同組同名學生會略過。同名學生請在姓名加上座號。</p>
-  <a className="room-nav" href={'/api'+base+'/template'}>下載分組 Excel 範本</a>
+  <a className="room-nav" href={teacherDownload(base+'/template')}>下載分組 Excel 範本</a>
   <table><caption>範例格式</caption><thead><tr><th scope="col">組別名稱</th><th scope="col">學生姓名</th></tr></thead><tbody><tr><td>第一組</td><td>王小明</td></tr><tr><td>第一組</td><td>李小華</td></tr><tr><td>第二組</td><td>陳小美</td></tr></tbody></table>
   <p>請先替換範本中的範例資料。姓名留白可只建立組別；限 .xlsx、2 MiB、100 組及 1000 筆資料。</p>
   <label>選擇分組 Excel<input type="file" accept=".xlsx" disabled={busy} onChange={e=>{

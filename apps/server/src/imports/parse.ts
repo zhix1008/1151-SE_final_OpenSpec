@@ -8,6 +8,7 @@ export type Locator = { kind:'text'; start:number; end:number } | {kind:'cell';s
 export interface ParsedQuestion { id:string;label:string;prompt:string;locator:Locator;groupKey:string; }
 export interface ParsedDocument { format:'txt'|'md'|'xlsx'|'google'; questions:ParsedQuestion[]; sheets:string[]; warnings:string[]; }
 export const limits={fileBytes:10*1024*1024,expandedBytes:50*1024*1024,questions:200,cells:100000};
+const subquestionMarker=/^[（(](\d+)[）)]$/;
 export function blanks(text:string,markdown=false) {
  const excluded:{start:number;end:number}[]=[];
  if(markdown) {
@@ -76,7 +77,7 @@ export function parseTables(sheets:TableSheet[]):ParsedQuestion[] {
    if(!number?.text.trim()||!prompt?.text.trim())continue;
    let answer=byPosition.get(row+':'+columns.answer);
    if(!answer)continue;
-   const sub=/^[（(](\d+)[）)]$/.exec(answer.text.trim());
+   const sub=subquestionMarker.exec(answer.text.trim());
    if(sub)answer=byPosition.get(row+':'+(columns.answer+1));
    if(!answer)continue;
    if(answer.formula)continue;
@@ -118,13 +119,20 @@ export async function parseDocument(name:string,buffer:Buffer,selectedSheets?:st
   const tableSheets:TableSheet[]=[];
   for(const name of selectedSheets??sheetNames){
    const sheet=workbook.getWorksheet(name)!;
-   const {r1,c1,r2,c2}=Object.hasOwn(ranges,name)?bounds(ranges[name]):{r1:1,c1:1,r2:sheet.rowCount,c2:sheet.columnCount};
+   const explicitRange=Object.hasOwn(ranges,name);
+   const {r1,c1,r2,c2}=explicitRange?bounds(ranges[name]):{r1:1,c1:1,r2:sheet.rowCount,c2:sheet.columnCount};
    ensure((r2-r1+1)*(c2-c1+1)<=limits.cells,'TOO_LARGE','工作表範圍超過限制',413);
    const cells:TableCell[]=[];
    for(let row=r1;row<=r2;row++)for(let col=c1;col<=c2;col++){
     const cell=sheet.getCell(row,col);
     if(Number(cell.master.row)<r1||Number(cell.master.col)<c1)continue;
-    cells.push({row,col,address:cell.address,master:cell.master.address,text:cell.master.value == null ? "" : cell.master.text,formula:cell.master.type===ExcelJS.ValueType.Formula});
+    const text=cell.master.value==null?'':cell.master.text;
+    cells.push({row,col,address:cell.address,master:cell.master.address,text,formula:cell.master.type===ExcelJS.ValueType.Formula});
+    if(!explicitRange&&col===c2&&col<16384&&subquestionMarker.test(text.trim())){
+     // Excel omits untouched answer cells beyond the last populated column.
+     const answer=sheet.getCell(row,col+1);
+     cells.push({row,col:col+1,address:answer.address,master:answer.address,text:'',formula:false});
+    }
    }tableSheets.push({name,cells});
   }questions=parseTables(tableSheets);
  }else{

@@ -82,7 +82,11 @@ test('教室清單可搜尋、依狀態篩選、翻頁，並可用鍵盤建立�
   await expect(settings).toBeInViewport();
   await settings.click();
   await expect(page).toHaveURL(/view=settings$/);
+  const reopen = page.getByRole('button',{name:'展開選單'});
+  await expect(reopen).toBeFocused();
+  await expect(reopen).toHaveAttribute('aria-expanded','false');
   await page.reload();
+  await reopen.press('Enter');
   await expect(settings).toHaveAttribute('aria-current','page');
   await page.goBack();
   await expect(list).toBeVisible();

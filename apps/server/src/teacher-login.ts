@@ -4,11 +4,12 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { ensure } from './errors.js';
 import { transaction } from './db.js';
+import { teacherLoginToken, teacherWindow, teacherWindowCookies } from './teacher-window.js';
 import { hashPassword, matchesPassword, usernameSchema } from './teacher-accounts.js';
 
 type Database=pg.Pool|pg.PoolClient;
 type Account={id:string;username:string;is_admin:boolean};
-export const teacherCookie='quiz_teacher_login';
+
 export const teacherLoginHash=(token:string)=>createHash('sha256').update(token).digest('hex');
 const passwordInput=z.string().min(1).max(1024);
 const newPassword=z.string().min(8).max(1024);
@@ -37,33 +38,36 @@ export function teacherLoginRouter(pool:pg.Pool){
  const router=Router();
  router.use('/teacher',(_req,res,next)=>{res.set('Cache-Control','no-store');next();});
  router.get('/teacher/access',async(req,res)=>{
-  const account=await currentAccount(pool,req.cookies?.[teacherCookie]);
+  const account=await currentAccount(pool,teacherLoginToken(req));
   res.json({authenticated:Boolean(account),account:account??null});
  });
  router.post('/teacher/login',async(req,res)=>{
   const {username,password}=z.object({username:usernameSchema,password:passwordInput}).parse(req.body);
   const token=randomBytes(32).toString('base64url');
-  const oldToken=req.cookies?.[teacherCookie];
+  const oldToken=teacherLoginToken(req);
   await transaction(pool,async db=>{
    const {rows}=await db.query('SELECT id,password_hash FROM teacher_accounts WHERE lower(username)=lower($1) FOR SHARE',[username]);
    ensure(await matchesPassword(password,rows[0]?.password_hash),'WRONG_TEACHER_PASSWORD','老師帳號或密碼錯誤',401);
    await db.query('DELETE FROM teacher_logins WHERE expires_at<=now() OR token_hash=$1',[oldToken?teacherLoginHash(oldToken):null]);
    await db.query("INSERT INTO teacher_logins(token_hash,expires_at,account_id) VALUES($1,now()+interval '12 hours',$2)",[teacherLoginHash(token),rows[0].id]);
   });
-  res.cookie(teacherCookie,token,{path:'/',httpOnly:true,secure:process.env.NODE_ENV==='production',sameSite:'lax',maxAge:12*60*60*1000});
+  res.cookie(teacherWindowCookies(teacherWindow(req)).login,token,{path:'/',httpOnly:true,secure:process.env.NODE_ENV==='production',sameSite:'lax',maxAge:12*60*60*1000});
   res.json({authenticated:true});
  });
  router.post('/teacher/logout',async(req,res)=>{
-  const token=req.cookies?.[teacherCookie];
+  const token=teacherLoginToken(req);
   if(token)await pool.query('DELETE FROM teacher_logins WHERE token_hash=$1',[teacherLoginHash(token)]);
-  res.clearCookie(teacherCookie,{path:'/'});res.json({authenticated:false});
+  const tab=teacherWindow(req),cookies=teacherWindowCookies(tab);
+  res.clearCookie(cookies.login,{path:'/'});
+  if(tab){res.clearCookie(cookies.room+'_token',{path:'/'});res.clearCookie(cookies.room+'_csrf',{path:'/'});}
+  res.json({authenticated:false});
  });
  router.get('/teacher/accounts',async(req,res)=>{
-  await requireAdmin(pool,req.cookies?.[teacherCookie]);
+  await requireAdmin(pool,teacherLoginToken(req));
   res.json((await pool.query('SELECT id,username,is_admin FROM teacher_accounts ORDER BY lower(username)')).rows);
  });
  router.post('/teacher/accounts',async(req,res)=>{
-  await requireAdmin(pool,req.cookies?.[teacherCookie]);
+  await requireAdmin(pool,teacherLoginToken(req));
   const {username,password}=z.object({username:usernameSchema,password:newPassword}).parse(req.body);
   try{
    const result=await pool.query('INSERT INTO teacher_accounts(id,username,password_hash) VALUES($1,$2,$3) RETURNING id,username,is_admin',[randomUUID(),username,await hashPassword(password)]);
@@ -71,7 +75,7 @@ export function teacherLoginRouter(pool:pg.Pool){
   }catch(error){uniqueUsernameError(error);}
  });
  router.patch('/teacher/accounts/:id',async(req,res)=>{
-  const token=req.cookies?.[teacherCookie];
+  const token=teacherLoginToken(req);
   const actor=await requireTeacherLogin(pool,token);
   const target=z.uuid().parse(req.params.id);
   const own=actor.id===target;

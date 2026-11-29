@@ -24,11 +24,10 @@ export function rosterImport(pool:pg.Pool){
   const result=await transaction(pool,async db=>{
    const room=(await db.query('SELECT status FROM sessions WHERE id=$1 FOR UPDATE',[session])).rows[0];
    ensure(room,'NOT_FOUND','教室不存在',404);ensure(room.status!=='COMPLETED','SESSION_FROZEN','活動已完成，無法匯入分組',409);
-   const existing=(await db.query('SELECT id,name,retired_at FROM teams WHERE session_id=$1 ORDER BY id',[session])).rows;
+   const existing=(await db.query('SELECT id,name FROM teams WHERE session_id=$1 AND retired_at IS NULL',[session])).rows;
    const members=(await db.query('SELECT team_id,name FROM members WHERE session_id=$1 AND removed_at IS NULL',[session])).rows;
    const groups=parsed.groups.map(group=>{
     const team=existing.find(t=>t.name===group.name);
-    ensure(!team?.retired_at,'ROSTER_CONFLICT','「'+group.name+'」是已刪除組別的名稱，請改用其他組名',409);
     const students=group.students.map(name=>({name,exists:members.some(m=>m.team_id===team?.id&&m.name===name)}));
     return {name:group.name,teamId:team?.id??null,students};
    });

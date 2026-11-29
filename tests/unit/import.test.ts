@@ -52,6 +52,25 @@ it('兩種表格版型的題組及映射正確',async()=>{
   else expect(sheet.getCell('H15').master.address).toBe('G15');
  }
 });
+it('XLSX 最右欄為小題標記時可定位尚未建立的答案格，明確指定範圍仍有效',async()=>{
+ const book=new ExcelJS.Workbook(),sheet=book.addWorksheet('題組');
+ sheet.addRows([['題號','題目','作答'],[1,'元素符號','（1）'],[null,'元素名稱','（2）']]);
+ sheet.mergeCells('A2:A3');
+ const original=Buffer.from(await book.xlsx.writeBuffer());
+ const doc=await parseDocument('題組.xlsx',original);
+ expect(doc.questions.map(q=>q.locator)).toEqual([
+  {kind:'cell',sheet:'題組',address:'D2'},{kind:'cell',sheet:'題組',address:'D3'}
+ ]);
+ expect(doc.questions[0].groupKey).toBe(doc.questions[1].groupKey);
+ const answers=doc.questions.map((q,i)=>({question_id:q.id,source:'student',answer:['Fe','鐵'][i],locator:q.locator}));
+ const completed=await renderNotes({format:'xlsx',original},answers,false);
+ const result=new ExcelJS.Workbook();await result.xlsx.load(completed.output as any);
+ expect(result.worksheets[0].getCell('C2').text).toBe('（1）');
+ expect(result.worksheets[0].getCell('D3').text).toBe('鐵');
+ const cropped=await parseDocument('題組.xlsx',original,['題組'],{'題組':'A1:C3'});
+ expect(cropped.questions).toHaveLength(0);
+});
+
 it('同格多填空依工作表列欄排序，結構化答案去重',async()=>{
  const w=new ExcelJS.Workbook(),s=w.addWorksheet('內容');
  s.getCell('A1').value='硬體 ___，軟體 ___';s.getCell('B2').value='下一題 ___';

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
+import { ProjectorLink } from './entry';
 import type { Actions } from './main';
 import { Icon } from './ui';
 
@@ -53,6 +54,7 @@ function ProjectorCode({code}: {code: string}) {
     <button type="button" className="room-code-copy" title="複製投影碼" aria-label={'複製投影碼 ' + code} onClick={copy}>
       投影碼 <code ref={digits}>{code}</code><Icon name={feedback === '已複製' ? 'check' : 'copy'}/>
     </button>
+    <ProjectorLink code={code}/>
     <small role="status">{feedback}</small>
   </span>;
 }

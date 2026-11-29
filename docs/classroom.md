@@ -1,6 +1,6 @@
 # 回合、提交與覆核 API
 
-老師與學生先取得身分；GET `/api/sessions/:id/state` 取得自身角色快照。老師包含 `version`、rounds、候選、逐格判定及 audit；學生只有本組已提交答案與冷卻，投影只有各組提交狀態與耗時。學生與投影在定案前皆收不到答案鍵或其他組作答，定案後公布最終答案及來源。
+老師與學生先取得身分；GET `/api/sessions/:id/state` 取得自身角色快照。老師包含 `version`、rounds、候選、逐格判定及 audit；學生只有本組已提交答案與冷卻，投影顯示開題後的題文、各組提交狀態與耗時。學生與投影在定案前皆收不到答案鍵或其他組作答，定案後投影依小題顯示題文、最終答案及來源，活動結算時也可回顧。
 
 所有回合寫入使用 POST `/api/sessions/:id/commands`，JSON 含 `requestId`（新 UUID）、`roundId`、`action`，老師另帶最新 state.version 作為 `expectedVersion`。所有寫入仍需 Origin、X-CSRF-Token 及身分 cookie。API 路徑以活動為單位，讓開題、提交、關題在任何非同步授權前進入同一佇列。不同教室各自排隊。
 
@@ -25,7 +25,7 @@
 
 完整冷卻 T＝cooldownSeconds＋(cooldownMaxSeconds－cooldownSeconds)×p²；預設 5～8 秒，老師準備時可在 5～10 秒範圍內調整兩個設定，上限不得低於基本值。上一題得標組適用 T，上上題得標組適用 0.6×T，其他組不冷卻；同組連續得標只取最大值、不相加。無人得標的題組仍占用窗口位置，因此上一題無得標時，上上題得標組仍有六成冷卻，連續兩題無得標後解除。
 
-計算結果四捨五入到毫秒，連同 eligibleAt 存在 rounds.cooldowns 的各組快照；本回合不再動態重算。學生只收到自己的 round.cooldown（答對數、總小題數、答對率、冷卻時間與得標距離）和 eligibleAt，老師可看到 round.cooldowns 列表；投影不取得冷卻快照。可先打字，伺服器拒絕提前送出，恰等於 eligibleAt 即可接受。
+計算結果四捨五入到毫秒，連同 eligibleAt 存在 rounds.cooldowns 的各組快照；本回合不再動態重算。學生只收到自己的 round.cooldown（答對數、總小題數、答對率、冷卻時間與得標距離）和 eligibleAt，老師可看到 round.cooldowns 列表；投影不取得冷卻快照。冷卻中的組別可以看題，所有作答欄及送出按鈕到期才解鎖，伺服器從 eligibleAt 起接受提交。
 
 | code | 意義 |
 |---|---|

@@ -1,4 +1,5 @@
 import request from 'supertest';
+import { randomUUID } from 'node:crypto';
 import { createTeacherSession } from '../helpers/teacher.js';
 import { afterEach,it,expect,vi } from 'vitest';
 import { testDatabase } from '../helpers/database.js';
@@ -9,6 +10,31 @@ import { encrypt,decrypt } from '../../apps/server/src/google/crypto.js';
 import { HttpError } from '../../apps/server/src/errors.js';
 const origin='http://localhost:5173';
 afterEach(()=>vi.unstubAllEnvs());
+it('同一瀏覽器的兩位老師可同時授權 Google，回呼各自綁定原教室與帳號',async()=>{
+ vi.stubEnv('GOOGLE_CLIENT_ID','test-client');vi.stubEnv('GOOGLE_CLIENT_SECRET','test-secret');
+ vi.stubEnv('GOOGLE_REDIRECT_URI','http://localhost:3000/api/google/callback');vi.stubEnv('TOKEN_ENCRYPTION_KEY','ab'.repeat(32));
+ const db=await testDatabase();
+ try{
+  const provider:GoogleProvider={exchange:async(code)=>({access_token:code}),listSpreadsheets:vi.fn(),sheet:vi.fn(),revoke:vi.fn()};
+  const browser=request.agent(createApp(db.pool,undefined,provider));
+  const first=randomUUID(),second=randomUUID();
+  const post=(tab:string,path:string)=>browser.post('/api'+path).set('Origin',origin).set('X-Quiz-Teacher-Tab',tab).set('X-Quiz-View','teacher');
+  await post(first,'/teacher/login').send({username:'teacher',password:process.env.TEACHER_PASSWORD}).expect(200);
+  await post(first,'/teacher/accounts').send({username:'另一位老師',password:'staff-password'}).expect(201);
+  await post(second,'/teacher/login').send({username:'另一位老師',password:'staff-password'}).expect(200);
+  const rooms=[];
+  for(const tab of [first,second]){
+   const {body:room}=await post(tab,'/sessions').send({title:'測試教室'}).expect(201);
+   const {body}=await post(tab,'/google/authorize').set('X-CSRF-Token',room.csrf).send({}).expect(200);
+   rooms.push({id:room.sessionId,state:new URL(body.url).searchParams.get('state')});
+  }
+  for(const room of rooms.reverse()){
+   await browser.get('/api/google/callback').query({state:room.state,code:room.id}).expect(302);
+   const {rows}=await db.pool.query('SELECT encrypted_tokens FROM google_connections WHERE session_id=$1',[room.id]);
+   expect(decrypt<{access_token:string}>(rows[0].encrypted_tokens,room.id).access_token).toBe(room.id);
+  }
+ }finally{await db.close();}
+});
 it('OAuth state 綁定瀏覽器、一次使用、拒絕授權不儲存 token；成功 token 加密並可撤銷',async()=>{
  vi.stubEnv('GOOGLE_CLIENT_ID','test-client');vi.stubEnv('GOOGLE_CLIENT_SECRET','test-secret');vi.stubEnv('GOOGLE_REDIRECT_URI','http://localhost:3000/api/google/callback');vi.stubEnv('TOKEN_ENCRYPTION_KEY','ab'.repeat(32));
  const db=await testDatabase();

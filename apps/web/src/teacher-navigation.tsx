@@ -45,6 +45,10 @@ export function TeacherNavigation({brand, connection, username, view, hasRoom, r
     setMenus(current => ({...current, [mode]: next}));
     try { localStorage.setItem('quiz-teacher-menu-' + mode, next ? 'open' : 'closed'); } catch { /* Keep the choice for this visit. */ }
   }
+  function closeMenu() {
+    toggle.current?.focus({preventScroll:true});
+    setOpen(false);
+  }
   return <>
     <header className="workspace-bar">
       <button type="button" className="menu-toggle" ref={toggle} aria-label={open ? '收合選單' : '展開選單'} title={open ? '收合選單' : '展開選單'} aria-controls="teacher-menu" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -57,13 +61,16 @@ export function TeacherNavigation({brand, connection, username, view, hasRoom, r
       </a>
     </header>
     <aside className="workspace-menu" id="teacher-menu" hidden={!open} ref={menu} aria-label="教師功能" onKeyDown={event => {
-      if (event.key === 'Escape') {setOpen(false); toggle.current?.focus();}
+      if (event.key === 'Escape') closeMenu();
     }}>
       <nav className="classroom-links" aria-label="教室導覽">
         {destinations.map(item => <button key={item.view} data-panel={item.view} disabled={item.needsRoom && !hasRoom}
           aria-label={item.name}
           title={item.needsRoom && !hasRoom ? '建立教室或恢復主持後開啟' : item.view === 'classroom' ? roomTitle : undefined}
-          aria-current={view === item.view ? 'page' : undefined} onClick={() => navigate(item.view)}>
+          aria-current={view === item.view ? 'page' : undefined} onClick={() => {
+            closeMenu();
+            navigate(item.view);
+          }}>
           <Icon name={item.icon}/>{item.name}
         </button>)}
       </nav>

@@ -1,12 +1,12 @@
 # 教室身分與加入
 
-Excel 分組名單：GET `/api/sessions/:sessionId/teams/template` 下載範本；POST `/api/sessions/:sessionId/teams/imports` 使用 multipart，傳入 `file` 與 `mode=preview` 取得分組預覽及 `previewHash`，再傳相同檔案、`mode=commit` 和 `previewHash` 確認匯入。兩者僅限主持老師，POST 仍驗證 Origin 與 CSRF。名單只新增與合併，不覆蓋現有分組；確認前若名單改變，回傳 `ROSTER_CHANGED` 要求重新預覽。格式錯誤、已刪除的同名組別或已完成活動會拒絕匯入，整批寫入採單一交易。
+Excel 分組名單：GET `/api/sessions/:sessionId/teams/template` 下載範本；POST `/api/sessions/:sessionId/teams/imports` 使用 multipart，傳入 `file` 與 `mode=preview` 取得分組預覽及 `previewHash`，再傳相同檔案、`mode=commit` 和 `previewHash` 確認匯入。兩者僅限主持老師，POST 仍驗證 Origin 與 CSRF。名單只新增與合併，不覆蓋現有分組；確認前若名單改變，回傳 `ROSTER_CHANGED` 要求重新預覽。匯入時只比對現有組別。同名組別若已刪除，確認匯入會建立新組別並核發新加入碼。格式錯誤或活動已完成時會拒絕匯入，整批寫入採單一交易。
 
 匯入的成員以 `members.roster_imported` 標記。學生以有效組別加入碼與完整姓名加入時，若同組有符合的匯入成員且未被移除，沿用該成員 ID，可跨分頁／裝置重新加入而不重複列名。此機制仍以組碼作為加入憑證，姓名並非個人密碼；同組同名學生需由老師以座號等方式區分。
 
-首頁 `/` 讓使用者選擇身分，老師、學生及投影頁分別使用 `/teacher`、`/student` 與 `/projector`。老師先以 `POST /api/teacher/login` 傳入 `username` 與 `password`，由伺服器核對 PostgreSQL 帳號及加鹽的 scrypt 密碼雜湊。登入有效 12 小時，回首頁時透過 `POST /api/teacher/logout` 登出。同一瀏覽器可在不同分頁主持及作答。
+首頁 `/` 讓使用者選擇身分，老師、學生及投影頁分別使用 `/teacher`、`/student` 與 `/projector`。老師先以 `POST /api/teacher/login` 傳入 `username` 與 `password`，由伺服器核對 PostgreSQL 帳號及加鹽的 scrypt 密碼雜湊。登入有效 12 小時。同一瀏覽器的每個老師視窗各自登入並選擇教室，重新整理可接續主持。從頁首返回首頁會登出目前視窗。兩個視窗若主持同一間教室，都會收到該教室的即時更新。
 
-執行 migration 時，若尚無老師帳號，會以 `TEACHER_USERNAME`（預設 `teacher`）和 `TEACHER_PASSWORD` 建立管理員。老師可在「帳號設定」驗證目前密碼，更改自己的名稱或密碼。管理員可新增老師，也能更名或重設其他老師的密碼。重設密碼後，該老師的其他登入會失效。
+執行 migration 時，若尚無老師帳號，會以 `TEACHER_USERNAME`（預設 `teacher`）和 `TEACHER_PASSWORD` 建立管理員。後端啟動或 migration 時會檢查環境密碼，若有變更就更新該管理員並撤銷其既有登入。老師可在「帳號設定」驗證目前密碼，更改自己的名稱或密碼；環境密碼未改時會保留網頁設定。管理員可新增老師，也能更名或重設其他老師的密碼。舊版首次同步與忘記密碼的操作見根目錄 README。
 
 老師以 `POST /api/sessions` 傳入 `title` 建立教室。寫入請求的 Origin 必須等於 APP_ORIGIN。登入後以 `GET /api/teacher/rooms` 查看「我的教室」，`POST /api/teacher/rooms/:id/resume` 接續主持，`DELETE /api/teacher/rooms/:id` 永久刪除該教室。這些操作檢查老師帳號的主持權限。舊教室依原主持帳號列入列表，共用密碼時期的教室由管理員接續。老師、學生及投影的教室身分各自使用 cookie，工作階段有效 12 小時。頁面透過 `X-Quiz-View` 指定身分，寫入時須以該身分的 CSRF 值設定 `X-CSRF-Token`。
 
@@ -15,7 +15,7 @@ Excel 分組名單：GET `/api/sessions/:sessionId/teams/template` 下載範本�
 學生分頁另將隨機 UUID 存在 `sessionStorage`，API 帶 `X-Quiz-Student-Tab`、Socket 帶 `auth.studentTab` 選取該分頁專用的 HttpOnly 憑證 Cookie 與 CSRF Cookie。分頁識別碼本身不是登入憑證；後端仍驗證 Cookie、有效期及撤銷狀態。指定分頁的憑證不存在或失效時不會退回其他學生的 Cookie。重新整理保留身分，新的獨立分頁須各自加入；未傳分頁識別碼的舊 API 呼叫仍沿用原本的 Cookie 流程。
 活動進行中學生要換到同教室其他組別，由老師以 PATCH /api/sessions/:sessionId/members/:id 指定 `teamId`。學生的現有分頁會同步換組，歷史提交及得標仍保留原組。DELETE /api/sessions/:sessionId/teams/:teamId 會移除現行分組並撤銷組碼及組員的教室身分，保留歷史作答。
 
-老師以 POST /api/sessions/:sessionId/projector 取得投影加入碼。投影也使用 /api/join，無須學生姓名。
+老師以 POST /api/sessions/:sessionId/projector 取得投影加入碼。點「開啟此場投影」可用該碼直接開啟對應教室。從首頁開啟投影或在投影頁選「切換投影場次」時，可手動輸入另一場的碼。投影使用 /api/join，無須學生姓名。每次成功加入後，該投影畫面的即時連線與重新整理都沿用同一場次。
 六位數字投影碼與組別加入碼有效 24 小時。先前核發的長碼在各自有效期間仍可使用。
 
 GET /api/me 可確認目前身分，不回傳憑證雜湊。

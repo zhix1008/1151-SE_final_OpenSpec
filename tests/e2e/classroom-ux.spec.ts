@@ -16,8 +16,10 @@ test('老師切去帳號及教室清單後返回，仍可繼續編輯同一份�
   await answer.fill('H₂O');
   for (const section of ['帳號設定', '我的教室']) {
     await page.getByRole('button', {name: section, exact: true}).click();
+    await expect(page.getByRole('navigation',{name:'教室導覽'})).toBeHidden();
     await page.getByRole('navigation',{name:'頁面導覽'}).getByRole('button', {name: '返回教室', exact: true}).click();
     await expect(answer).toHaveValue('H₂O');
+    await page.getByRole('button',{name:'展開選單'}).click();
   }
   await page.getByRole('button',{name:'我的教室'}).click();
   await page.getByRole('button',{name:'建立新教室'}).click();

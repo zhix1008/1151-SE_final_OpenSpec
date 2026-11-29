@@ -1,6 +1,44 @@
 import {test,expect} from '@playwright/test';
 import {enterTeacher,createRoom} from '../helpers/teacher-page.js';
 
+test('投影連結與手動輸碼各自開啟對應場次，重新整理及無效碼不會跳到舊教室',async({page,context})=>{
+ await enterTeacher(page);
+ async function prepare(title:string){
+  await createRoom(page,title);
+  await page.getByRole('tab',{name:'2. 分組與名單',exact:true}).click();
+  await page.getByRole('button',{name:'產生投影加入碼'}).click();
+  const panel=page.getByRole('region',{name:'投影加入碼',exact:true});
+  const code=await panel.locator('code').innerText();
+  const popup=page.waitForEvent('popup');
+  await panel.getByRole('link',{name:'開啟此場投影'}).click();
+  const projection=await popup;
+  await expect(projection.getByRole('heading',{name:title,exact:true})).toBeVisible();
+  return {projection,code};
+ }
+ const first=await prepare('投影甲場');
+ await page.getByRole('button',{name:'我的教室',exact:true}).click();
+ const second=await prepare('投影乙場');
+ await first.projection.reload();
+ await expect(first.projection.getByRole('heading',{name:'投影甲場',exact:true})).toBeVisible();
+ await first.projection.getByRole('link',{name:'切換投影場次'}).click();
+ await first.projection.getByLabel('投影加入碼').fill(second.code);
+ await first.projection.getByRole('button',{name:'加入課堂'}).click();
+ await expect(first.projection.getByRole('heading',{name:'投影乙場',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'撤銷此加入碼'}).click();
+ await first.projection.goto('/projector#code='+second.code);
+ await expect(first.projection.getByRole('alert')).toContainText('加入碼無效');
+ await expect(first.projection.getByRole('heading',{name:'投影乙場',exact:true})).toBeHidden();
+ await first.projection.getByLabel('投影加入碼').fill(first.code);
+ await first.projection.getByRole('button',{name:'加入課堂'}).click();
+ await expect(first.projection.getByRole('heading',{name:'投影甲場',exact:true})).toBeVisible();
+ await second.projection.reload();
+ await expect(second.projection.getByRole('heading',{name:'投影乙場',exact:true})).toBeVisible();
+ const fresh=await context.newPage();
+ await fresh.goto('/');
+ await fresh.getByRole('link',{name:'開啟教室投影'}).click();
+ await expect(fresh.getByLabel('投影加入碼')).toBeVisible();
+});
+
 test('投影組碼展開收合不重疊，複製與撤銷仍正常',async({page})=>{
  await page.context().grantPermissions(['clipboard-read','clipboard-write']);
  await enterTeacher(page);await createRoom(page,'投影加入碼驗收');
@@ -44,6 +82,7 @@ test('投影組碼展開收合不重疊，複製與撤銷仍正常',async({page}
  await page.getByRole('button',{name:'返回教室',exact:true}).click();
  await panel.getByRole('button',{name:'撤銷此加入碼'}).click();await expect(panel).toHaveCount(0);
  const revoked=await page.request.post('/api/join',{headers:{Origin:'http://127.0.0.1:3100','X-Quiz-View':'projector'},data:{code}});expect(revoked.status()).toBe(401);
+ await page.getByRole('button',{name:'展開選單'}).click();
  await page.getByRole('button',{name:'我的教室',exact:true}).click();
  await expect(room.locator('.room-title-code')).toHaveText('投影加入碼驗收');
 });

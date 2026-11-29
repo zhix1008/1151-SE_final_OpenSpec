@@ -5,7 +5,8 @@ import { z } from 'zod';
 import { teacher } from '../auth.js';
 import { transaction } from '../db.js';
 import { ensure } from '../errors.js';
-import { requireTeacherLogin,teacherCookie } from '../teacher-login.js';
+import { teacherLoginToken } from '../teacher-window.js';
+import { requireTeacherLogin } from '../teacher-login.js';
 import { publishState,publishTeamList } from './realtime.js';
 
 function shortCode(id:string){
@@ -32,7 +33,7 @@ export async function lockHostedRoom(db:pg.PoolClient,session:string,account:str
 export function hostedRooms(pool:pg.Pool){
  const router=Router();
  router.get('/teacher/rooms',async(req,res)=>{
-  const account=await requireTeacherLogin(pool,req.cookies?.[teacherCookie]);
+  const account=await requireTeacherLogin(pool,teacherLoginToken(req));
   const result=await pool.query(`SELECT s.id,s.title,s.status,s.created_at,code.id AS code_id,code.expires_at AS projector_expires_at
    FROM sessions s JOIN session_hosts h ON h.session_id=s.id
    LEFT JOIN LATERAL (SELECT a.id,a.expires_at FROM access_codes a
@@ -42,7 +43,7 @@ export function hostedRooms(pool:pg.Pool){
   res.set('Cache-Control','no-store').json(result.rows.map(({code_id,...room})=>({...room,projector_code:code_id?shortCode(code_id):null})));
  });
  router.delete('/teacher/rooms/:id',async(req,res)=>{
-  const account=await requireTeacherLogin(pool,req.cookies?.[teacherCookie]);
+  const account=await requireTeacherLogin(pool,teacherLoginToken(req));
   const session=z.uuid().parse(req.params.id);
   await transaction(pool,async db=>{
    await lockHostedRoom(db,session,account.id);

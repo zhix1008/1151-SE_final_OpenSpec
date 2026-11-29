@@ -3,8 +3,8 @@ import { fileURLToPath,pathToFileURL } from 'node:url';
 import path from 'node:path';
 import type pg from 'pg';
 import { createPool } from './db.js';
-import { initializeTeacherAccount } from './teacher-accounts.js';
-export async function migrate(pool: pg.Pool) {
+import { syncTeacherPassword } from './teacher-accounts.js';
+export async function migrate(pool: pg.Pool, resetTeacherPassword=false) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -18,13 +18,13 @@ export async function migrate(pool: pg.Pool) {
       else await (await import(pathToFileURL(file).href)).up(client);
       await client.query('INSERT INTO schema_migrations(name) VALUES($1)', [name]);
     }
-    await initializeTeacherAccount(client);
+    await syncTeacherPassword(client,resetTeacherPassword);
     await client.query('COMMIT');
   } catch (error) { await client.query('ROLLBACK'); throw error; }
   finally { client.release(); }
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const pool = createPool();
-  try { await migrate(pool); console.log('資料庫 migration 完成'); }
+  try { await migrate(pool,process.argv.includes('--reset-teacher-password')); console.log('資料庫 migration 完成'); }
   finally { await pool.end(); }
 }

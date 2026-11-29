@@ -10,7 +10,8 @@ import { preparationRouter } from './imports/prepare.js';
 import { classroomRouter } from './classroom/routes.js';
 import type { ClassroomEngine } from './classroom/engine.js';
 import { exportRouter } from './exports/routes.js';
-import { requireTeacherLogin, teacherCookie, teacherLoginHash, teacherLoginRouter } from './teacher-login.js';
+import { teacherLoginToken, teacherWindow, teacherWindowCookies } from './teacher-window.js';
+import { requireTeacherLogin, teacherLoginHash, teacherLoginRouter } from './teacher-login.js';
 import { transaction } from './db.js';
 import { hostedRooms,groupManagement,issueCode,lockHostedRoom } from './classroom/management.js';
 import { publishState } from './classroom/realtime.js';
@@ -24,6 +25,9 @@ export function cookieToken(header='',name='quiz_token') { return header.split('
 function studentPrefix(tab:unknown) {
  return tab===undefined?'quiz_student':'quiz_student_'+z.uuid().parse(tab);
 }
+function projectorPrefix(tab:unknown){
+ return tab===undefined?'quiz_projector':'quiz_projector_'+z.uuid().parse(tab);
+}
 export async function identity(pool:pg.Pool|pg.PoolClient, token:string):Promise<Identity|undefined> {
  if(!token) return;
  return (await pool.query<Identity>('SELECT id,session_id,team_id,member_id,role,csrf_hash,teacher_account_id FROM credentials WHERE token_hash=$1 AND revoked_at IS NULL AND expires_at>now()',[hash(token)])).rows[0];
@@ -31,18 +35,24 @@ export async function identity(pool:pg.Pool|pg.PoolClient, token:string):Promise
 export function originAllowed(origin:string|undefined) {
  return origin === (process.env.APP_ORIGIN ?? 'http://localhost:5173');
 }
-async function viewIdentity(pool:pg.Pool,defaultToken:string,studentToken:string,projectorToken:string,view?:string,scopedStudent=false){
- // A missing/revoked tab credential must never fall back to another student's cookie.
- const token=view==='student'?(scopedStudent?studentToken:studentToken||defaultToken):view==='projector'?(projectorToken||defaultToken):(defaultToken||studentToken||projectorToken);
+async function viewIdentity(pool:pg.Pool,defaultToken:string,studentToken:string,projectorToken:string,view?:string,scoped=false){
+ let token=defaultToken;
+ if(view==='student')token=scoped?studentToken:studentToken||defaultToken;
+ else if(view==='projector')token=scoped?projectorToken:projectorToken||defaultToken;
+ else if(!view)token=defaultToken||studentToken||projectorToken;
  const who=await identity(pool,token);
  return view&&who?.role!==view?undefined:who;
 }
 export function requireIdentity(pool:pg.Pool) {
  return async (req:Request,res:Response,next:NextFunction) => {
   const tab=req.get('X-Quiz-Student-Tab');
-  const who=await viewIdentity(pool,req.cookies?.quiz_token,req.cookies?.[studentPrefix(tab)+'_token'],req.cookies?.quiz_projector_token,req.get('X-Quiz-View'),tab!==undefined);
+  const teacherTab=teacherWindow(req);
+  const view=req.get('X-Quiz-View')??(teacherTab?'teacher':undefined);
+  const projection=req.get('X-Quiz-Projector-Tab');
+  const who=await viewIdentity(pool,req.cookies?.[teacherWindowCookies(teacherTab).room+'_token'],
+   req.cookies?.[studentPrefix(tab)+'_token'],req.cookies?.[projectorPrefix(projection)+'_token'],view,view==='projector'?projection!==undefined:tab!==undefined);
   if(!who) throw new HttpError(401,'UNAUTHORIZED','請先加入教室');
-  if(who.role==='teacher')await requireTeacherLogin(pool,req.cookies?.[teacherCookie],who.teacher_account_id);
+  if(who.role==='teacher')await requireTeacherLogin(pool,teacherLoginToken(req),who.teacher_account_id);
   res.locals.identity=who;
   if(!['GET','HEAD','OPTIONS'].includes(req.method)) {
    ensure(typeof req.headers['x-csrf-token']==='string' && hash(req.headers['x-csrf-token'])===who.csrf_hash,'CSRF_REJECTED','操作驗證已失效',403);
@@ -71,7 +81,7 @@ export function authRouter(pool:pg.Pool, onRevoke:(credentialId:string)=>void=()
  router.use(teacherLoginRouter(pool));
  router.use(hostedRooms(pool));
  router.post('/sessions',async(req,res)=>{
-  const account=await requireTeacherLogin(pool,req.cookies?.[teacherCookie]);
+  const account=await requireTeacherLogin(pool,teacherLoginToken(req));
   const {title}=z.object({title:z.string().trim().min(1).max(120)}).parse(req.body);
   const sessionId=id();
   const data=await transaction(pool,async c=>{
@@ -79,15 +89,15 @@ export function authRouter(pool:pg.Pool, onRevoke:(credentialId:string)=>void=()
    await c.query('INSERT INTO session_hosts VALUES($1,$2)',[sessionId,account.id]);
    return issue(c,sessionId,'teacher',null,null,account.id);
   });
-  setCookies(res,data);res.status(201).json({sessionId,role:'teacher',csrf:data.csrf});
+  setCookies(res,data,teacherWindowCookies(teacherWindow(req)).room);res.status(201).json({sessionId,role:'teacher',csrf:data.csrf});
  });
  router.post('/teacher/rooms/:id/resume',async(req,res)=>{
-  const account=await requireTeacherLogin(pool,req.cookies?.[teacherCookie]),session=z.uuid().parse(req.params.id);
+  const account=await requireTeacherLogin(pool,teacherLoginToken(req)),session=z.uuid().parse(req.params.id);
   const grant=await transaction(pool,async db=>{
    await lockHostedRoom(db,session,account.id);
    return issue(db,session,'teacher',null,null,account.id);
   });
-  setCookies(res,grant);res.json({sessionId:session,role:'teacher',csrf:grant.csrf});
+  setCookies(res,grant,teacherWindowCookies(teacherWindow(req)).room);res.json({sessionId:session,role:'teacher',csrf:grant.csrf});
  });
  router.post('/join',async(req,res)=>{
   const {code,name}=z.object({code:z.string().trim().min(6).max(128),name:label.optional()}).parse(req.body);
@@ -95,6 +105,7 @@ export function authRouter(pool:pg.Pool, onRevoke:(credentialId:string)=>void=()
   const studentView=view==='student';
   const tab=studentView?req.get('X-Quiz-Student-Tab'):undefined;
   const prefix=studentPrefix(tab);
+  const projection=projectorPrefix(req.get('X-Quiz-Projector-Tab'));
   const result=await transaction(pool,async c=>{
    const digest=hash(code);
    const room=(await c.query('SELECT s.id FROM sessions s JOIN access_codes a ON a.session_id=s.id WHERE a.code_hash=$1 FOR UPDATE OF s',[digest])).rows[0];
@@ -103,7 +114,7 @@ export function authRouter(pool:pg.Pool, onRevoke:(credentialId:string)=>void=()
    ensure(!studentView||access.role==='student','STUDENT_CODE_REQUIRED','請使用老師提供的組別加入碼',400);
    ensure(view!=='projector'||access.role==='projector','PROJECTOR_CODE_REQUIRED','請輸入投影加入碼',400);
    ensure(view!=='teacher'||access.role==='teacher','RECOVERY_CODE_REQUIRED','請輸入主持復原碼',400);
-   const account=access.role==='teacher'?await requireTeacherLogin(c,req.cookies?.[teacherCookie]):null;
+   const account=access.role==='teacher'?await requireTeacherLogin(c,teacherLoginToken(req)):null;
    if(account)await lockHostedRoom(c,access.session_id,account.id);
    const previousToken=access.role==='student'?(tab!==undefined?req.cookies?.[prefix+'_token']:req.cookies?.quiz_student_token||req.cookies?.quiz_token):(req.cookies?.quiz_token||req.cookies?.quiz_student_token);
    const previous=await identity(c,previousToken);
@@ -127,8 +138,9 @@ export function authRouter(pool:pg.Pool, onRevoke:(credentialId:string)=>void=()
    return {sessionId:access.session_id,role:access.role,teamId:access.team_id,...await issue(c,access.session_id,access.role,access.team_id,member,account?.id)};
   });
   if(result.role==='student')setCookies(res,result,prefix);
-  if(result.role==='projector')setCookies(res,result,'quiz_projector');
-  if(!studentView&&view!=='projector')setCookies(res,result);
+  if(result.role==='projector')setCookies(res,result,projection);
+  if(result.role==='teacher')setCookies(res,result,teacherWindowCookies(teacherWindow(req)).room);
+  else if(!studentView&&view!=='projector')setCookies(res,result);
   res.json({sessionId:result.sessionId,role:result.role,teamId:result.teamId,csrf:result.csrf});
  });
  router.use(requireIdentity(pool));
@@ -171,10 +183,13 @@ export function installSocketAuth(io:Server,pool:pg.Pool) {
    if(!originAllowed(socket.handshake.headers.origin)) throw new Error('FORBIDDEN');
    const cookies=socket.handshake.headers.cookie;
    const tab=socket.handshake.auth?.studentTab;
-   const who=await viewIdentity(pool,cookieToken(cookies),cookieToken(cookies,studentPrefix(tab)+'_token'),cookieToken(cookies,'quiz_projector_token'),socket.handshake.auth?.view,tab!==undefined);
+   const teacherCookies=teacherWindowCookies(socket.handshake.auth?.teacherTab);
+   const {projectorTab,view}=socket.handshake.auth??{};
+   const who=await viewIdentity(pool,cookieToken(cookies,teacherCookies.room+'_token'),cookieToken(cookies,studentPrefix(tab)+'_token'),
+    cookieToken(cookies,projectorPrefix(projectorTab)+'_token'),view,view==='projector'?projectorTab!==undefined:tab!==undefined);
    if(!who) throw new Error('UNAUTHORIZED');
    if(who.role==='teacher'){
-    const token=cookieToken(cookies,teacherCookie);
+    const token=cookieToken(cookies,teacherCookies.login);
     await requireTeacherLogin(pool,token,who.teacher_account_id);socket.data.teacherLogin=teacherLoginHash(token);
    }
    socket.data.identity=who; next();

@@ -1,7 +1,7 @@
 import request from 'supertest';
 import { randomUUID } from 'node:crypto';
 import { createTeacherSession, loginTeacher } from '../helpers/teacher.js';
-import { beforeEach, afterEach, it, expect } from 'vitest';
+import { beforeEach, afterEach, it, expect, vi } from 'vitest';
 import { createServer } from 'node:http';
 import { Server } from 'socket.io';
 import { io as connect, type Socket } from 'socket.io-client';
@@ -56,6 +56,42 @@ it('老師帳號可新增、更名及換密碼，權限與教室身分分開',as
  await login(b,'teacher',process.env.TEACHER_PASSWORD!).expect(401);
  await login(b,'new-admin','new-admin-password').expect(200);
  expect((await b.get(accounts)).body).toHaveLength(2);
+});
+it('管理員更名後調整環境密碼仍可登入，舊登入失效且其他老師可照常使用',async()=>{
+ const admin=agent(),staff=agent(),fresh=agent();
+ const previous=process.env.TEACHER_PASSWORD!;
+ await loginTeacher(admin);
+ const id=(await admin.get('/api/teacher/access')).body.account.id;
+ await admin.patch('/api/teacher/accounts/'+id).set('Origin',origin).send({username:'主任',currentPassword:previous}).expect(200);
+ await admin.post('/api/teacher/accounts').set('Origin',origin).send({username:'teacher',password:'staff-password'}).expect(201);
+ await staff.post('/api/teacher/login').set('Origin',origin).send({username:'teacher',password:'staff-password'}).expect(200);
+ vi.stubEnv('TEACHER_PASSWORD','changed-env-password');
+ try{
+  await migrate(db.pool);
+  expect((await admin.get('/api/teacher/access')).body.authenticated).toBe(false);
+  expect((await staff.get('/api/teacher/access')).body.authenticated).toBe(true);
+  const login=(password:string)=>fresh.post('/api/teacher/login').set('Origin',origin).send({username:'主任',password});
+  await login(previous).expect(401);
+  await login('changed-env-password').expect(200);
+  await migrate(db.pool);
+  expect((await fresh.get('/api/teacher/access')).body.account.id).toBe(id);
+ }finally{vi.unstubAllEnvs();}
+});
+it('舊版升級保留網頁密碼，明確重設後可用環境密碼登入',async()=>{
+ const admin=agent();
+ await loginTeacher(admin);
+ const id=(await admin.get('/api/teacher/access')).body.account.id;
+ await admin.patch('/api/teacher/accounts/'+id).set('Origin',origin).send({
+  username:'teacher',currentPassword:process.env.TEACHER_PASSWORD,password:'set-on-website'
+ }).expect(200);
+ await db.pool.query('UPDATE teacher_accounts SET env_password_hash=NULL WHERE id=$1',[id]);
+ const login=(password:string)=>agent().post('/api/teacher/login').set('Origin',origin).send({username:'teacher',password});
+ await migrate(db.pool);
+ await login('set-on-website').expect(200);
+ await login(process.env.TEACHER_PASSWORD!).expect(401);
+ await migrate(db.pool,true);
+ await login(process.env.TEACHER_PASSWORD!).expect(200);
+ await login('set-on-website').expect(401);
 });
 it('主持需要老師密碼，新學生碼為六位數，既有長碼仍可加入',async()=>{
  const guest=agent();

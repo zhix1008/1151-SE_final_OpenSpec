@@ -3,7 +3,8 @@ import './teacher-workspace.css';
 import React,{useState,useEffect,useRef} from 'react';
 import { createRoot } from 'react-dom/client';
 import { io } from 'socket.io-client';
-import { api,acceptSnapshot,pageRole,studentTab } from './api';
+import { api,acceptSnapshot,joinProjection,pageRole,projectorTab,studentTab } from './api';
+import { teacherDownload,teacherTab } from './teacher-window';
 import { EntryScreen,JoinRoom } from './entry';
 import { TeacherLobby } from './teacher-lobby';
 import { TeacherNavigation, type TeacherView } from './teacher-navigation';
@@ -49,6 +50,12 @@ function App(){
   return ()=>window.removeEventListener('popstate',restoreView);
  },[]);
  const [invite]=useState(()=>new URLSearchParams(location.hash.slice(1)).get('code')??'');
+ useEffect(()=>{
+  if(role!=='projector')return;
+  const openInvite=()=>{if(new URLSearchParams(location.hash.slice(1)).has('code'))location.reload();};
+  window.addEventListener('hashchange',openInvite);
+  return ()=>window.removeEventListener('hashchange',openInvite);
+ },[role]);
  async function refresh(id=who?.session_id){
   if(!id)return;
   const serial=++number.current,value=await api('/sessions/'+id+'/state');
@@ -68,11 +75,15 @@ function App(){
     if(!access.authenticated){setWho(null);setState(null);return;}
    }
    if(restore&&role==='student'&&(new URLSearchParams(location.hash.slice(1)).has('code')||new URLSearchParams(location.search).has('join')))return;
+   if(restore&&role==='projector'){
+    if(new URLSearchParams(location.hash.slice(1)).has('code'))await joinProjection(invite);
+    else if(!projectorTab()||new URLSearchParams(location.search).has('join'))return;
+   }
    const me=await api('/me');
    if(me.role!==role||pageRole()!==role)return;
    latest.current=null;setState(null);setWho(me);
    if(role==='teacher')navigate(destination??(restore?teacherView():'classroom'),true);
-   else history.replaceState(null,'','/'+role);
+   else if(role==='student')history.replaceState(null,'','/student');
    await refresh(me.session_id);
   }catch(e){
    setWho(null);latest.current=null;setState(null);setOnline(false);
@@ -85,7 +96,7 @@ function App(){
   ++number.current;latest.current=null;setWho(null);setState(null);setOnline(false);setCheckingIdentity(true);setAccount(null);
   void login(!entered,entered==='teacher'?'rooms':undefined);
  },[role]);
- useEffect(()=>{if(!who)return;const socket=io({transports:['websocket'],auth:{view:who.role,...(who.role==='student'?{studentTab:studentTab()}:{})}});socket.on('connect',()=>{void refresh().then(()=>setOnline(true)).catch(e=>setError(e.message));});socket.on('disconnect',reason=>{setOnline(false);if(reason==='io server disconnect')void login();});socket.on('connect_error',e=>{setOnline(false);if(e.message==='UNAUTHORIZED')void login();});socket.on('state.changed',(e:{viewVersion:number})=>{if(e.viewVersion>(latest.current?.viewVersion??-1))void refresh().catch(e=>setError(e.message));});return()=>{socket.disconnect();};},[who?.id,who?.team_id]);
+ useEffect(()=>{if(!who)return;const socket=io({transports:['websocket'],auth:{view:who.role,...(who.role==='student'?{studentTab:studentTab()}:who.role==='teacher'?{teacherTab:teacherTab()}:{projectorTab:projectorTab()})}});socket.on('connect',()=>{void refresh().then(()=>setOnline(true)).catch(e=>setError(e.message));});socket.on('disconnect',reason=>{setOnline(false);if(reason==='io server disconnect')void login();});socket.on('connect_error',e=>{setOnline(false);if(e.message==='UNAUTHORIZED')void login();});socket.on('state.changed',(e:{viewVersion:number})=>{if(e.viewVersion>(latest.current?.viewVersion??-1))void refresh().catch(e=>setError(e.message));});return()=>{socket.disconnect();};},[who?.id,who?.team_id]);
  function showError(e:Error&{code?:string}){
   if(role==='teacher'&&e.code==='TEACHER_LOGIN_REQUIRED'){
    setAccount(null);setWho(null);setState(null);latest.current=null;navigate('rooms',true);
@@ -130,14 +141,14 @@ function App(){
  },[viewingAwards,state?.sessionId]);
  const roundDetails=who&&state&&<>
  {completed&&state.leaderboard&&<div id="settlement-ranking"><Leaderboard rows={state.leaderboard} progress={state.progress} teamId={who.role==='student'?who.team_id:undefined}/></div>}
- {(completed||who.role==='projector')&&!!state.results?.length&&<FinalAnswers results={state.results} showPrompts={who.role!=='projector'} id="settlement-answers"/>}
+ {(completed||who.role==='projector')&&!!state.results?.length&&<FinalAnswers results={state.results} id="settlement-answers"/>}
  {who.role==='teacher'&&<section className="card export-panel" id="settlement-export">
    <h3>活動結果匯出</h3><p>{completed?'完整結果':'活動尚未完成，匯出會標記為部分結果。'}</p>
    <div className="toolbar">{[['notes','完成版學習單'],['submissions','作答紀錄 CSV'],['final-answers','最終答案 CSV']]
      .filter(([format])=>format!=='notes'||state.documentFormat!=='google')
      .map(([format,label])=><button className="secondary" disabled={busy} key={format} onClick={()=>void run(async()=>{
        const job=await api('/sessions/'+state.sessionId+'/exports',{requestId:crypto.randomUUID(),format});
-       window.location.assign('/api/exports/'+job.id);
+       window.location.assign(teacherDownload('/exports/'+job.id));
      })}>{label}</button>)}</div>
    {state.documentFormat==='google'&&<GoogleExport busy={busy} run={run}/>}
  </section>}
@@ -151,6 +162,7 @@ function App(){
  {teacherWorkspace ? <TeacherNavigation brand={brand} connection={connection} username={account.username} isAdmin={account.is_admin} view={activeView}
    hasRoom={!!who} roomTitle={state?.title} navigate={next=>{setError('');navigate(next);}}/>
  : <header>{brand}<nav className="classroom-links" aria-label="教室導覽">
+   {who?.role==='projector'&&<a className="room-nav" href="/projector?join">切換投影場次</a>}
    {who?.role==='student'&&<a className="room-nav" href="/student?join" onClick={e=>{if(!window.confirm('切換組別或離開目前課堂？尚未送出的草稿可能遺失。'))e.preventDefault();}}>切換組別 / 離開</a>}
    {connection}
   </nav></header>}

@@ -10,8 +10,8 @@ type FinalAnswer = {
   prompt?: string; answer: string | null; source: keyof typeof sources; winning_team?: string;
 };
 
-export function FinalAnswers({ results = [], showPrompts = true, id }: {
-  results?: FinalAnswer[]; showPrompts?: boolean; id?: string;
+export function FinalAnswers({ results = [], id }: {
+  results?: FinalAnswer[]; id?: string;
 }) {
   const rounds = new Map<string, FinalAnswer[]>();
   for (const result of results) {
@@ -31,7 +31,7 @@ export function FinalAnswers({ results = [], showPrompts = true, id }: {
         </header>
         {group.map(result => <article key={result.question_id} className="answerbook-entry" data-source={result.source}>
           <div className="answerbook-prompt"><small>小題 {result.question_label}</small>
-            {showPrompts && <QuestionText prompt={result.prompt}/>}
+            <QuestionText prompt={result.prompt}/>
           </div>
           <div className="answerbook-value">
             <small>{sources[result.source]}</small>

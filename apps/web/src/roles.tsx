@@ -120,23 +120,21 @@ export function Student({ who, state, online, run, busy, refresh }: Actions & { 
   });
   const [invalid,setInvalid]=useState<string[]>([]);
   const rejectedField=useRef('');
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState<number>(state.serverTime);
   const [unknown, setUnknown] = useState<any>(null);
-  const offset = useRef(0);
   useEffect(()=>{
     if(rejectedField.current&&!unknown){
       document.getElementById('answer-'+rejectedField.current)?.focus();
       rejectedField.current='';
     }
   },[invalid,unknown]);
-  useEffect(() => { offset.current = state.serverTime - Date.now(); }, [state.serverTime]);
   useEffect(() => {
-    if (round?.status !== 'OPEN' || !round.eligibleAt || state.submission) return;
-    setNow(Date.now());
-    if (round.eligibleAt <= Date.now() + offset.current) return;
+    if (round?.status !== 'OPEN' || !round.eligibleAt || state.submission || round.eligibleAt <= state.serverTime) return;
+    const started = performance.now();
     const timer = setInterval(() => {
-      setNow(Date.now());
-      if (round.eligibleAt <= Date.now() + offset.current) clearInterval(timer);
+      const serverNow = state.serverTime + (performance.now() - started);
+      setNow(serverNow);
+      if (serverNow >= round.eligibleAt) clearInterval(timer);
     }, 150);
     return () => clearInterval(timer);
   }, [round?.status, round?.eligibleAt, state.submission?.id, state.serverTime]);
@@ -166,11 +164,11 @@ export function Student({ who, state, online, run, busy, refresh }: Actions & { 
     </div>)}
   </section>;
   const open = round.status === 'OPEN';
-  const cooldown = Math.max(0, Math.ceil(((round.eligibleAt ?? 0) - now - offset.current) / 1000));
-  const disabled = busy || !online || (!unknown && (!open || cooldown > 0));
+  const cooldown = Math.max(0, Math.ceil(((round.eligibleAt ?? 0) - Math.max(now, state.serverTime)) / 1000));
+  const disabled = busy || !online || cooldown > 0 || (!unknown && !open);
   const answers = unknown?.answers ?? draft;
   const filled = questions.filter(q => answers[q.id]?.trim()).length;
-  const status = !online ? '連線中斷' : unknown ? '等待提交確認' : !open ? '已停止收件' : cooldown > 0 ? '冷卻中，可先填寫' : '開放作答';
+  const status = !online ? '連線中斷' : unknown ? '等待提交確認' : !open ? '已停止收件' : cooldown > 0 ? '冷卻中，倒數結束後可輸入' : '開放作答';
   async function send(body: any) {
     const request = { ...body, expectedTeamId: body.expectedTeamId ?? who.team_id };
     localStorage.setItem(storage, JSON.stringify(request));
@@ -203,7 +201,7 @@ export function Student({ who, state, online, run, busy, refresh }: Actions & { 
     {round.cooldown && <p className="league-callout" data-tone="waiting">本組冷卻 {(round.cooldown.durationMs / 1000).toFixed(1)} 秒{cooldownDetails(round.cooldown)}</p>}
     {questions.map(q => <div key={q.id} className="question-field">
       <label htmlFor={'answer-' + q.id} className="league-q-label">小題 {q.label}</label><QuestionText id={'prompt-' + q.id} prompt={q.prompt}/>
-      <textarea id={'answer-' + q.id} aria-invalid={invalid.includes(q.id)} aria-describedby={'prompt-' + q.id+(invalid.includes(q.id)?' error-'+q.id:'')} required maxLength={2000} value={answers[q.id] ?? ''} disabled={!!unknown || !open} onChange={e=>{
+      <textarea id={'answer-' + q.id} aria-invalid={invalid.includes(q.id)} aria-describedby={'prompt-' + q.id+(invalid.includes(q.id)?' error-'+q.id:'')} required maxLength={2000} value={answers[q.id] ?? ''} disabled={!!unknown || !open || cooldown > 0} onChange={e=>{
         const next={...draft,[q.id]:e.target.value};setDraft(next);
         setInvalid(current=>current.filter(id=>id!==q.id));
         try{sessionStorage.setItem(draftSlot,JSON.stringify({scope:storage,answers:next}));}catch{/* Typing still works without storage. */}
